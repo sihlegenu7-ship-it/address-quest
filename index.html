@@ -49,6 +49,13 @@ html,body{height:100%;margin:0;background:#2a2118;overflow:hidden;font-family:va
 #obj .top{display:flex;align-items:center;gap:8px;justify-content:space-between}
 #obj .who{font-family:var(--display);font-size:18px}
 #obj .tag{font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;padding:3px 8px;border-radius:99px;background:#ece3d2;color:#5b5446;white-space:nowrap}
+#obj{cursor:pointer}
+#obj:not(.open){padding:7px 12px 8px}
+#obj:not(.open) .txt,#obj:not(.open) .tag{display:none}
+#obj:not(.open) .who{font-size:16px}
+#obj .who::after{content:' ⓘ';font-size:13px;opacity:.55}
+#obj.open .who::after{content:' ✕'}
+body.touch #actions{display:none}
 #obj .txt{margin:6px 0 0;font-size:15px;line-height:1.4;font-weight:600;max-width:60ch}
 .prog{margin-top:9px;display:flex;align-items:center;gap:10px;font-size:12px;font-weight:800;color:#6b6457;font-variant-numeric:tabular-nums}
 .prog .track{flex:1;height:10px;border-radius:5px;background:#e4dac6;overflow:hidden}
@@ -206,6 +213,9 @@ const FNAME = {fence:'a fence around it', dish:'a satellite dish', tree:'a big t
 const REQ_LM = ['Spaza Shop','Clinic','Soccer Field','Taxi Rank','Crèche','Water Tank','Community Hall','Church','Tavern'];
 const SAND = 0, ROAD = 1, HOUSE = 2, LM = 3, FENCE = 4, GRASS = 5, FIELD = 6, GATE = 7;
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+// phones and tablets have no Space key: there, buying and installing happen automatically on arrival
+const touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+if (touch) document.body.classList.add('touch');
 
 let rand = Math.random;
 function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
@@ -622,7 +632,9 @@ const NM = MISSIONS.length, NADDR = NM - 1;
 const cv = document.getElementById('game'), ctx = cv.getContext('2d');
 const mm = document.getElementById('minimap'), mctx = mm.getContext('2d');
 const $ = id => document.getElementById(id);
-$('how').innerHTML = `<dt>Ride</dt><dd>Arrow keys or WASD. On a phone, drag anywhere on the map. Space does the mission action.</dd>` +
+$('how').innerHTML = (touch
+  ? `<dt>Ride</dt><dd>Drag anywhere on the map to steer. Buying and installing happen automatically when you arrive.</dd>`
+  : `<dt>Ride</dt><dd>Arrow keys or WASD. Space does the mission action (buy, install). On a phone, drag anywhere on the map.</dd>`) +
   MISSIONS.map((M, i) => `<dt>${i+1}. ${M.name}</dt><dd>${M.desc}</dd>`).join('');
 let timeLimit = 0;
 const fmt = s => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`; };
@@ -728,16 +740,22 @@ function actionInfo(){
   return null;
 }
 
+let objSeen = -1, objPeek = 0;
 function renderObj(){
   if (allDone) return;
   const o = $('obj');
   const M = MISSIONS[mission];
+  const wasOpen = o.classList.contains('open');
   o.className = ['','s1','s2'][mission % 3];
+  {
+    if (objSeen !== mission){ objSeen = mission; clearTimeout(objPeek); objPeek = setTimeout(() => { objPeek = 0; o.classList.remove('open'); }, 6000); o.classList.add('open'); }
+    else if (wasOpen) o.classList.add('open');
+  }
   let txt, frac, prog;
   switch (M.key){
     case 'spaza':
       if (coinCount < PRICE){ txt = `Ride the streets and pick up ${PRICE} coins. Gold dots on the minimap show where they are.`; frac = coinCount/PRICE; prog = `${coinCount}/${PRICE} coins`; }
-      else { txt = `You have ${coinCount} coins. The spaza has no address on record yet. Ride up to it and press Buy.`; frac = 1; prog = 'Ready to buy'; }
+      else { txt = `You have ${coinCount} coins. The spaza has no address on record yet. Ride up to it${touch ? ' to buy something' : ' and press Buy'}.`; frac = 1; prog = 'Ready to buy'; }
       break;
     case 'farm':
       txt = inPlot() ? 'Ride over every patch of long grass until the whole plot is mowed.' : 'The farm east of town has no address yet. Ride through the open gate and mow all the grass.';
@@ -745,7 +763,7 @@ function renderObj(){
       break;
     case 'solar':
       if (panelsGot < 4){ txt = 'Pick up the 4 solar panels dropped around town (blue squares on the minimap).'; frac = panelsGot/4; prog = `${panelsGot}/4 panels`; }
-      else { txt = 'You have all 4 panels. Ride to the Ndlovu home and press Install.'; frac = 1; prog = 'Ready to install'; }
+      else { txt = `You have all 4 panels. Ride to the Ndlovu home${touch ? ' to install them' : ' and press Install'}.`; frac = 1; prog = 'Ready to install'; }
       break;
     case 'clinic': {
       const v = visitedCount(), n = clinicHomes.length;
@@ -1051,6 +1069,8 @@ cv.addEventListener('pointermove', e => {
 const endJoy = e => { if (joy && e.pointerId === joy.id) joy = null; };
 cv.addEventListener('pointerup', endJoy); cv.addEventListener('pointercancel', endJoy);
 $('btn-buy').addEventListener('click', action);
+// the card stays as one line; tap or click it to read the instructions
+$('obj').addEventListener('click', () => { clearTimeout(objPeek); objPeek = 0; $('obj').classList.toggle('open'); });
 $('btn-start').addEventListener('click', beginFromStart);
 
 /* ---------- loop ---------- */
@@ -1198,6 +1218,7 @@ function update(dt){
       updateHud(); renderObj();
     }
     missionTick(k);
+    if (touch && state === 'play'){ const a = actionInfo(); if (a && a.ready) action(); }
     if (state === 'play'){ objAcc += dt; if (objAcc > .25){ objAcc = 0; renderObj(); updateHud(); } }
   }
   for (const p of particles){ p.x += p.vx*dt; p.y += p.vy*dt; p.vx *= .92; p.vy *= .92; p.life -= dt; }
@@ -1351,7 +1372,8 @@ function render(){
   if (!worldCv) return;
   const vw = cw/zoom, vh = ch/zoom;
   cam.x = W*T <= vw ? (W*T - vw)/2 : Math.max(0, Math.min(W*T - vw, P.x - vw/2));
-  cam.y = H*T <= vh ? (H*T - vh)/2 : Math.max(0, Math.min(H*T - vh, P.y - vh/2));
+  const btm = $('bottom'), pad = btm.classList.contains('hidden') ? 0 : (btm.offsetHeight + 12)/zoom;
+  cam.y = H*T <= vh ? (H*T - vh)/2 : Math.max(0, Math.min(H*T - vh, P.y - (vh - pad)/2));
   const s = dpr*zoom;
   ctx.setTransform(s, 0, 0, s, -cam.x*s, -cam.y*s);
   ctx.drawImage(worldCv, 0, 0, W*T, H*T);
@@ -1450,7 +1472,7 @@ function render(){
     ctx.save(); ctx.font = '800 13px Manrope, sans-serif'; ctx.textAlign = 'center';
     ctx.fillStyle = '#fff'; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 3;
     const ty = P.y - 26 + (reduceMotion ? 0 : Math.sin(tAnim*5)*2);
-    const msg = `Press Space to ${a.label.split(' ')[0].toLowerCase()}`;
+    const msg = touch ? `${a.label}…` : `Press Space to ${a.label.split(' ')[0].toLowerCase()}`;
     ctx.strokeText(msg, P.x, ty); ctx.fillText(msg, P.x, ty);
     ctx.restore();
   }
