@@ -4,7 +4,7 @@ A top-down browser game about putting unmapped places on the map. Ride a bike ar
 
 **▶ Play it:** https://sihlegenu7-ship-it.github.io/address-quest/
 
-![Address Quest gameplay: riding through Sizanani on the first mission](screenshot.jpg)
+![Address Quest gameplay: riding through Sizanani on the first mission](Address%20Quest-screenshot.png)
 
 ## How to play
 
