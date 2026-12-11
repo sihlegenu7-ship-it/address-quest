@@ -1,0 +1,1507 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Address Quest</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Manrope:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* layout: full-bleed top-down map; stats + minimap across the top, objective card and action along the bottom; overlays for start, address reveals and finish */
+  --ink:#1d2330;
+  --panel:rgba(29,35,48,.9);
+  --paper:#f6efe2;
+  --verified:#2bb673;
+  --warn:#f08a24;
+  --gold:#f2c230;
+  --display:'Archivo Black','Arial Black',Impact,sans-serif;
+  --body:'Manrope',system-ui,-apple-system,'Segoe UI',sans-serif;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:#2a2118;overflow:hidden;font-family:var(--body);color:var(--paper);-webkit-user-select:none;user-select:none}
+#game{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#hud{position:fixed;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;pointer-events:none}
+.stats{display:flex;gap:6px;flex-wrap:wrap}
+.stat{background:var(--panel);border-radius:10px;padding:7px 12px;min-width:70px}
+.stat b{display:block;font-family:var(--display);font-weight:400;font-size:20px;line-height:1.15;font-variant-numeric:tabular-nums}
+.stat span{font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;opacity:.72}
+.stat.coins b{color:var(--gold)}
+.stat.ok b{color:#7fe0ae}
+.stat.stars b{color:var(--gold)}
+.mini{background:var(--panel);border-radius:10px;padding:6px;position:relative}
+#minimap{width:176px;height:108px;display:block;border-radius:5px}
+.mini .n{position:absolute;top:8px;right:11px;font-size:10px;font-weight:800;color:#fff;text-shadow:0 1px 2px #000}
+#bottom{position:fixed;left:12px;right:12px;bottom:12px;display:flex;justify-content:space-between;align-items:flex-end;gap:12px;pointer-events:none}
+#bottom > *{pointer-events:auto}
+#obj{max-width:440px;background:var(--paper);color:var(--ink);border-radius:14px;padding:12px 16px 14px;box-shadow:0 8px 24px rgba(0,0,0,.3);border-left:7px solid var(--gold)}
+#obj.s1{border-left-color:var(--warn)}
+#obj.s2{border-left-color:var(--verified)}
+#obj .top{display:flex;align-items:center;gap:8px;justify-content:space-between}
+#obj .who{font-family:var(--display);font-size:18px}
+#obj .tag{font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;padding:3px 8px;border-radius:99px;background:#ece3d2;color:#5b5446;white-space:nowrap}
+#obj .txt{margin:6px 0 0;font-size:15px;line-height:1.4;font-weight:600;max-width:60ch}
+.prog{margin-top:9px;display:flex;align-items:center;gap:10px;font-size:12px;font-weight:800;color:#6b6457;font-variant-numeric:tabular-nums}
+.prog .track{flex:1;height:10px;border-radius:5px;background:#e4dac6;overflow:hidden}
+.prog .fill{height:100%;width:0;border-radius:5px;background:var(--gold);transition:width .15s}
+#obj.s1 .prog .fill{background:var(--warn)}
+#obj.s2 .prog .fill{background:var(--verified)}
+#actions{display:flex;flex-direction:column;gap:8px}
+button{font-family:var(--body)}
+.act{font-family:var(--display);font-size:16px;padding:13px 18px;border-radius:12px;border:0;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:190px;box-shadow:0 6px 16px rgba(0,0,0,.28);background:var(--gold);color:#3a2a00}
+.act[aria-disabled="true"]{background:#d9d1c1;color:#6b6457}
+.act:focus-visible,.btn:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.act kbd{font-family:var(--body);font-size:11px;font-weight:800;padding:2px 6px;border-radius:5px;background:rgba(0,0,0,.14)}
+#toast{position:fixed;left:50%;top:22%;transform:translateX(-50%);max-width:min(92vw,520px);padding:10px 16px;border-radius:12px;font-weight:700;font-size:15px;text-align:center;background:var(--panel);color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.3);pointer-events:none;transition:opacity .25s;opacity:0}
+#toast.show{opacity:1}
+#toast.good{background:#14583a}
+#toast.gold{background:#7a5a00}
+#toast.bad{background:#8a2a1c}
+.screen{position:fixed;inset:0;display:flex;background:rgba(29,22,14,.55);padding:16px;overflow:auto}
+.card{margin:auto;background:var(--paper);color:var(--ink);width:100%;max-width:620px;border-radius:18px;padding:28px 28px 24px;box-shadow:0 20px 60px rgba(0,0,0,.4)}
+.eyebrow{font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#a0561a}
+.eyebrow.ok{color:#14794a}
+h1,h2{font-family:var(--display);font-weight:400;margin:6px 0 10px;line-height:1.05;text-wrap:balance}
+h1{font-size:clamp(34px,7vw,50px)}
+h2{font-size:clamp(26px,5.5vw,36px)}
+.card p{margin:0 0 12px;font-size:16px;line-height:1.5;max-width:62ch}
+.how{display:grid;grid-template-columns:auto 1fr;gap:7px 14px;margin:16px 0 20px;font-size:14px;line-height:1.38;align-items:baseline}
+.how dt{font-weight:800;white-space:nowrap}
+.how dd{margin:0}
+.btn{font-family:var(--display);font-size:18px;border:0;border-radius:12px;padding:14px 24px;background:var(--ink);color:var(--paper);cursor:pointer}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.timer{border:0;margin:0 0 20px;padding:0}
+.timer legend{font-weight:800;font-size:14.5px;margin-bottom:8px;padding:0}
+.chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.chip{position:relative}
+.chip > input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.chip span{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:99px;border:2px solid #d9cdb6;font-weight:800;font-size:14px;background:#fff;font-variant-numeric:tabular-nums}
+.chip > input:checked + span{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.chip > input:focus-visible + span{outline:3px solid var(--warn);outline-offset:2px}
+.chip .num{width:46px;padding:2px 4px;border-radius:6px;border:1px solid #c9bda6;font:inherit;text-align:center;background:#fff;color:var(--ink);position:relative;z-index:1}
+.timer .hint{font-size:12.5px;color:#6b6457;margin-top:6px}
+.stat.low b{color:#ff9b84}
+.btn.ghost{background:transparent;color:var(--ink);border:2px solid var(--ink)}
+.fine{font-size:12px;color:#6b6457;margin-top:14px}
+.rec{border:2px solid var(--verified);border-radius:14px;overflow:hidden;margin:14px 0 18px;background:#fff}
+.rec .hd{background:var(--verified);color:#062517;font-weight:800;font-size:13px;letter-spacing:.06em;text-transform:uppercase;padding:8px 14px;display:flex;justify-content:space-between;gap:8px}
+.rec dl{margin:0;display:grid;grid-template-columns:auto 1fr}
+.rec dt,.rec dd{margin:0;padding:8px 14px;border-top:1px solid #ece3d2;font-size:14.5px;line-height:1.35}
+.rec dt{font-weight:700;color:#6b6457;white-space:nowrap}
+.rec dd{font-weight:700;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.rec .ln{opacity:0;transform:translateY(4px);animation:ln .35s forwards}
+@keyframes ln{to{opacity:1;transform:none}}
+.score{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 12px;font-weight:800;font-size:14.5px;color:#5b5446;font-variant-numeric:tabular-nums}
+.score .st{font-size:24px;letter-spacing:2px;color:#d9a400}
+.compare{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 14px}
+.compare div{border-radius:10px;padding:10px 12px;background:#ece3d2}
+.compare div.good{background:#d7f0e2}
+.compare b{display:block;font-family:var(--display);font-weight:400;font-size:24px;font-variant-numeric:tabular-nums}
+.compare span{font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#6b6457}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0 16px}
+.kpi{background:#ece3d2;border-radius:10px;padding:10px 12px}
+.kpi b{display:block;font-family:var(--display);font-weight:400;font-size:22px;font-variant-numeric:tabular-nums}
+.kpi span{font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#6b6457}
+.mini-recs{display:grid;gap:8px;margin:0 0 16px}
+@media (min-width:560px){.mini-recs{grid-template-columns:1fr 1fr}}
+.mini-rec{border-left:5px solid var(--verified);background:#fff;border-radius:8px;padding:8px 12px;font-size:13.5px;line-height:1.4}
+.mini-rec b{display:block}
+.mini-rec .st{color:#d9a400;font-weight:800;letter-spacing:1px}
+.takeaway{border-left:5px solid var(--verified);padding:6px 0 6px 12px;margin:0 0 14px;font-weight:700;font-size:16px;line-height:1.45}
+.hidden{display:none !important}
+@media (max-width:640px){
+  #hud{top:8px;left:8px;right:8px;gap:8px}
+  .stat{padding:5px 8px;min-width:54px}
+  .stat b{font-size:16px}
+  .stat span{font-size:9.5px}
+  #minimap{width:120px;height:74px}
+  #bottom{left:8px;right:8px;bottom:8px;flex-direction:column-reverse;align-items:stretch;gap:8px}
+  #obj{max-width:none;padding:10px 12px 11px}
+  #obj .txt{font-size:14px}
+  #actions{flex-direction:row;justify-content:flex-end}
+  .act{min-width:0;padding:12px 16px;font-size:15px}
+  .act kbd{display:none}
+  .card{padding:22px 18px 18px}
+  .how{grid-template-columns:1fr;gap:2px}
+  .how dd{margin-bottom:8px}
+  .rec dl{grid-template-columns:1fr}
+  .rec dd{border-top:0;padding-top:0}
+}
+@media (prefers-reduced-motion:reduce){#toast{transition:none}.rec .ln{animation:none;opacity:1;transform:none}}
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="Game map"></canvas>
+
+<div id="hud">
+  <div class="stats">
+    <div class="stat"><b id="st-mis">1/12</b><span>Mission</span></div>
+    <div class="stat" id="st-time-wrap"><b id="st-time">0:00</b><span id="st-time-lbl">Time</span></div>
+    <div class="stat coins"><b id="st-coins">0</b><span>Coins</span></div>
+    <div class="stat" id="st-ver-wrap"><b id="st-ver">0/11</b><span>Addresses</span></div>
+    <div class="stat stars"><b id="st-stars">0</b><span>Stars</span></div>
+  </div>
+  <div class="mini"><canvas id="minimap" width="176" height="108"></canvas><span class="n">N ↑</span></div>
+</div>
+
+<div id="bottom" class="hidden">
+  <div id="obj" aria-live="polite">
+    <div class="top"><span class="who" id="o-title">-</span><span class="tag" id="o-tag">Mission 1</span></div>
+    <p class="txt" id="o-txt"></p>
+    <div class="prog"><div class="track"><div class="fill" id="o-fill"></div></div><span id="o-prog"></span></div>
+  </div>
+  <div id="actions">
+    <button class="act" id="btn-buy" type="button" aria-disabled="true"><span id="btn-lbl">Buy at spaza</span> <kbd>Space</kbd></button>
+  </div>
+</div>
+
+<div id="toast" role="status"></div>
+
+<div class="screen" id="scr-start">
+  <div class="card">
+    <div class="eyebrow">A browser game</div>
+    <h1>Address Quest</h1>
+    <p>Eleven places in Sizanani have no address on record. Complete a mission at each one to reveal its full, verified address, then ride a final tour to check every place you verified. Finish a mission fast to earn up to 3 stars.</p>
+    <dl class="how" id="how"></dl>
+    <fieldset class="timer">
+      <legend>Set a timer for yourself</legend>
+      <div class="chips">
+        <label class="chip"><input type="radio" name="timer" value="0" id="t-off" checked><span>No timer</span></label>
+        <label class="chip"><input type="radio" name="timer" value="720" id="t-720"><span>12:00</span></label>
+        <label class="chip"><input type="radio" name="timer" value="960" id="t-960"><span>16:00</span></label>
+        <label class="chip"><input type="radio" name="timer" value="1200" id="t-1200"><span>20:00</span></label>
+        <label class="chip"><input type="radio" name="timer" value="1500" id="t-1500"><span>25:00</span></label>
+        <label class="chip"><input type="radio" name="timer" value="custom" id="t-custom"><span>Custom <input class="num" type="number" id="t-mins" min="1" max="60" step="1" value="18" aria-label="Custom timer in minutes"> min</span></label>
+      </div>
+      <div class="hint">Finish all twelve missions before the clock runs out. The clock pauses while an address card is open.</div>
+    </fieldset>
+    <div class="row"><button class="btn" id="btn-start" type="button">Start riding</button></div>
+  </div>
+</div>
+
+<div class="screen hidden" id="scr-modal">
+  <div class="card" id="modal-card"></div>
+</div>
+
+<script>
+(() => {
+'use strict';
+const T = 40, W = 52, H = 32, CITY = 41;
+const PRICE = 15, NCOINS = 30, CARRY = 3;
+const ROOFS = [
+  {n:'red', c:'#c8443a'}, {n:'blue', c:'#3d6fb6'}, {n:'green', c:'#3f8f5a'},
+  {n:'yellow', c:'#e0b23a'}, {n:'white', c:'#ebe6db'}, {n:'rusty', c:'#8a5a3c'}
+];
+const FEATS = [null, null, 'fence', 'dish', 'tree', 'car'];
+const FNAME = {fence:'a fence around it', dish:'a satellite dish', tree:'a big tree in the yard', car:'a car parked outside'};
+const REQ_LM = ['Spaza Shop','Clinic','Soccer Field','Taxi Rank','Crèche','Water Tank','Community Hall','Church','Tavern'];
+const SAND = 0, ROAD = 1, HOUSE = 2, LM = 3, FENCE = 4, GRASS = 5, FIELD = 6, GATE = 7;
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+let rand = Math.random;
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+const ri = (a,b) => a + Math.floor(rand()*(b-a+1));
+const pick = a => a[Math.floor(rand()*a.length)];
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(rand()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+
+let grid, houses, landmarks, LMK, spaza, clinic, soccer, farm, coins, grassTiles, worldCv, miniCv, spawn;
+let solarHouse, clinicHomes, panels, flags;
+let stops, kids, leaks, censusTiles, censusHouseCount, reliefHomes, emHouse, emNear, emDesc, tour;
+const idx = (x,y) => y*W + x;
+const inb = (x,y) => x>=0 && y>=0 && x<W && y<H;
+const tile = (x,y) => inb(x,y) ? grid[idx(x,y)] : -1;
+
+/* ---------- world generation ---------- */
+function generate(seed){
+  rand = mulberry32(seed);
+  grid = new Uint8Array(W*H); houses = []; landmarks = []; coins = []; grassTiles = []; LMK = {};
+  const hy = []; for (let y = ri(2,3); y < H-2; y += ri(5,7)) hy.push(y);
+  const vx = []; for (let x = ri(2,3); x < CITY-2; x += ri(5,8)) vx.push(x);
+  for (const y of hy) for (let x = 1; x < CITY; x++) grid[idx(x,y)] = ROAD;
+  for (const x of vx){
+    for (let k = 0; k < hy.length-1; k++){
+      if (rand() < 0.22) continue;
+      for (let y = hy[k]; y <= hy[k+1]; y++) grid[idx(x,y)] = ROAD;
+    }
+    if (rand() < 0.6) for (let y = 1; y < hy[0]; y++) grid[idx(x,y)] = ROAD;
+    if (rand() < 0.6) for (let y = hy[hy.length-1]; y < H-1; y++) grid[idx(x,y)] = ROAD;
+  }
+  const roadTiles = []; for (let i = 0; i < W*H; i++) if (grid[i] === ROAD) roadTiles.push(i);
+  for (let p = 0; p < 9; p++){
+    const s = pick(roadTiles); let x = s % W, y = Math.floor(s / W);
+    let d = pick([[1,0],[-1,0],[0,1],[0,-1]]);
+    const len = ri(5,11);
+    for (let k = 0; k < len; k++){
+      if (rand() < 0.3) d = rand() < 0.5 ? [d[1], d[0]] : [-d[1], -d[0]];
+      const nx = x + d[0], ny = y + d[1];
+      if (nx < 1 || ny < 1 || nx >= CITY-1 || ny >= H-1) break;
+      x = nx; y = ny; grid[idx(x,y)] = ROAD;
+    }
+  }
+  // farm: 8x8 fenced plot east of town, gate on its west side, joined to a town road
+  const okG = hy.filter(y => y-4 >= 1 && y+3 <= H-2);
+  if (!okG.length) return false;
+  const gy = okG.sort((a,b) => Math.abs(a-H/2) - Math.abs(b-H/2))[0];
+  const fx = CITY+2, fy = gy-4;
+  farm = {x:fx, y:fy, w:8, h:8, gy, gateOpen:false};
+  for (let x = CITY; x < fx; x++) grid[idx(x,gy)] = ROAD;
+  for (let y = 1; y < H-1; y++) for (let x = CITY+1; x < W-1; x++){
+    const inPlot = x >= fx && x < fx+8 && y >= fy && y < fy+8;
+    if (inPlot){
+      const ring = x === fx || x === fx+7 || y === fy || y === fy+7;
+      if (ring) grid[idx(x,y)] = (x === fx && y === gy) ? GATE : FENCE;
+      else { grid[idx(x,y)] = GRASS; grassTiles.push({x, y, cut:false, blades:Array.from({length:9}, () => [rand()*T, rand()*T, 6 + rand()*6, (rand()-.5)*5])}); }
+    } else if (grid[idx(x,y)] === SAND) grid[idx(x,y)] = FIELD;
+  }
+  // landmarks (2x2): every mission landmark must fit; spaza first so it lands away from the start
+  for (const name of [...REQ_LM, 'Big Marula Tree']){
+    const must = REQ_LM.includes(name);
+    for (let a = 0; a < (must ? 4000 : 800); a++){
+      const x = ri(1, CITY-4), y = ri(1, H-3);
+      let ok = true, adj = false;
+      for (let dy = -1; dy <= 2 && ok; dy++) for (let dx = -1; dx <= 2; dx++){
+        const t = tile(x+dx, y+dy);
+        const inner = dx >= 0 && dx <= 1 && dy >= 0 && dy <= 1;
+        if (inner ? t !== SAND : t === LM){ ok = false; break; }
+        if (!inner && t === ROAD) adj = true;
+      }
+      if (!ok || !adj) continue;
+      const cx = x+1, cy = y+1;
+      const minD = a < 1200 ? 8 : a < 2600 ? 5 : 3;
+      if (landmarks.some(l => Math.hypot(l.cx-cx, l.cy-cy) < minD)) continue;
+      if (name === 'Spaza Shop' && Math.hypot(cx - CITY/2, cy - H/2) < 8) continue; // keep it away from the start
+      const L = {name, x, y, cx, cy}; landmarks.push(L); LMK[name] = L;
+      for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) grid[idx(x+dx, y+dy)] = LM;
+      break;
+    }
+  }
+  if (REQ_LM.some(n => !LMK[n])) return false;
+  spaza = LMK['Spaza Shop']; clinic = LMK['Clinic']; soccer = LMK['Soccer Field'];
+  // houses
+  for (let y = 1; y < H-1; y++) for (let x = 1; x < CITY; x++){
+    if (grid[idx(x,y)] !== SAND) continue;
+    let nearLm = false;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (tile(x+dx,y+dy) === LM) nearLm = true;
+    if (nearLm) continue;
+    const road = [[1,0],[-1,0],[0,1],[0,-1]].some(([dx,dy]) => tile(x+dx,y+dy) === ROAD);
+    if (rand() < (road ? 0.62 : 0.1)){
+      houses.push({x, y, road, roof:pick(ROOFS), feature:pick(FEATS), carC:pick(['#ecebe7','#2b2b2b','#a8362e','#3a5f9e','#b9bcc0'])});
+      grid[idx(x,y)] = HOUSE;
+    }
+  }
+  // spawn on a road near the middle of town
+  let bd = 1e9;
+  for (let y = 0; y < H; y++) for (let x = 0; x < CITY; x++) if (grid[idx(x,y)] === ROAD){
+    const d = Math.hypot(x - CITY/2, y - H/2); if (d < bd){ bd = d; spawn = {x:(x+.5)*T, y:(y+.5)*T, tx:x, ty:y}; }
+  }
+  // coins on town roads, spread out
+  const cands = shuffle([...Array(W*H).keys()].filter(i => grid[i] === ROAD && (i % W) < CITY));
+  for (const i of cands){
+    if (coins.length >= NCOINS) break;
+    const x = i % W, y = Math.floor(i / W);
+    if (Math.hypot(x - spawn.tx, y - spawn.ty) < 2) continue;
+    if (coins.some(c => Math.hypot(c.tx - x, c.ty - y) < 3)) continue;
+    coins.push({tx:x, ty:y, x:(x+.5)*T, y:(y+.5)*T, got:false, ph:rand()*6});
+  }
+  for (const i of cands){ // top up if spacing left too few
+    if (coins.length >= NCOINS) break;
+    const x = i % W, y = Math.floor(i / W);
+    if (coins.some(c => c.tx === x && c.ty === y) || (x === spawn.tx && y === spawn.ty)) continue;
+    coins.push({tx:x, ty:y, x:(x+.5)*T, y:(y+.5)*T, got:false, ph:rand()*6});
+  }
+  const dT = (h, L) => Math.hypot(h.x+.5-L.cx, h.y+.5-L.cy);
+  const roadHouses = houses.filter(h => h.road);
+  if (roadHouses.length < 40) return false;
+  const used = new Set();
+  function pickHomes(L, n, rads, gap){
+    const out = [];
+    for (const R of rads){
+      for (const h of shuffle(roadHouses.filter(h => !used.has(h) && dT(h, L) >= 3 && dT(h, L) <= R))){
+        if (out.length >= n) break;
+        if (out.some(o => Math.hypot(o.x-h.x, o.y-h.y) < gap)) continue;
+        out.push(h);
+      }
+      if (out.length >= n) break;
+    }
+    out.forEach(h => used.add(h));
+    return out;
+  }
+  // mission 3: a home far from the start, away from the other mission places
+  let sc = roadHouses.filter(h => Math.hypot(h.x-spawn.tx, h.y-spawn.ty) >= 8 && [spaza, clinic, soccer].every(L => dT(h, L) >= 5));
+  if (!sc.length) sc = roadHouses;
+  solarHouse = pick(sc); used.add(solarHouse);
+  // mission 4: five homes around the clinic
+  clinicHomes = pickHomes(clinic, 5, [9, 12, 16], 3).map(h => ({house:h, visited:false}));
+  // mission 3: four solar panels on town roads
+  panels = [];
+  for (const i of shuffle(cands.slice())){
+    if (panels.length >= 4) break;
+    const x = i % W, y = Math.floor(i / W);
+    if (Math.hypot(x-spawn.tx, y-spawn.ty) < 4 || coins.some(c => c.tx === x && c.ty === y)) continue;
+    if (panels.some(p => Math.hypot(p.tx-x, p.ty-y) < 7)) continue;
+    panels.push({tx:x, ty:y, x:(x+.5)*T, y:(y+.5)*T, got:false});
+  }
+  // mission 5: corner flags just outside the soccer field
+  flags = [[soccer.x-1, soccer.y-1], [soccer.x+2, soccer.y-1], [soccer.x+2, soccer.y+2], [soccer.x-1, soccer.y+2]].map(([x,y]) => ({x:(x+.5)*T, y:(y+.5)*T, got:false}));
+  // mission 6: six taxi stops, ordered as a route from the rank
+  const rank = LMK['Taxi Rank'];
+  let raw = [];
+  for (const gap of [6, 5, 4, 3]){
+    for (const i of shuffle(cands.slice())){
+      if (raw.length >= 6) break;
+      const x = i % W, y = Math.floor(i / W), d = Math.hypot(x+.5-rank.cx, y+.5-rank.cy);
+      if (d < 4 || d > 20) continue;
+      if (raw.some(s => Math.hypot(s.tx-x, s.ty-y) < gap)) continue;
+      raw.push({tx:x, ty:y});
+    }
+    if (raw.length >= 6) break;
+  }
+  if (raw.length < 4) return false;
+  stops = [];
+  let cur = {tx:rank.cx, ty:rank.cy};
+  while (raw.length){
+    raw.sort((a,b) => Math.hypot(a.tx-cur.tx, a.ty-cur.ty) - Math.hypot(b.tx-cur.tx, b.ty-cur.ty));
+    cur = raw.shift();
+    stops.push({tx:cur.tx, ty:cur.ty, x:(cur.tx+.5)*T, y:(cur.ty+.5)*T, got:false});
+  }
+  // mission 7: four children to collect for the crèche
+  kids = pickHomes(LMK['Crèche'], 4, [10, 14, 20], 3).map(h => ({house:h, got:false}));
+  // mission 8: three hidden burst pipes, each inside a search zone that's offset from the leak
+  leaks = [];
+  for (const gap of [9, 6, 4]){
+    for (const i of shuffle(cands.slice())){
+      if (leaks.length >= 3) break;
+      const x = i % W, y = Math.floor(i / W);
+      if (Math.hypot(x-spawn.tx, y-spawn.ty) < 5) continue;
+      if (leaks.some(l => Math.hypot(l.tx-x, l.ty-y) < gap)) continue;
+      const a = rand()*Math.PI*2, r = .6 + rand()*1.4;
+      leaks.push({tx:x, ty:y, x:(x+.5)*T, y:(y+.5)*T, zx:(x+.5+Math.cos(a)*r)*T, zy:(y+.5+Math.sin(a)*r)*T, found:false});
+    }
+    if (leaks.length >= 3) break;
+  }
+  // mission 9: the 28 street tiles nearest the community hall
+  const hall = LMK['Community Hall'];
+  censusTiles = [...Array(W*H).keys()].filter(i => grid[i] === ROAD && (i % W) < CITY)
+    .map(i => ({tx:i % W, ty:Math.floor(i / W)}))
+    .map(t => ({...t, d:Math.hypot(t.tx+.5-hall.cx, t.ty+.5-hall.cy)}))
+    .sort((a,b) => a.d - b.d).slice(0, 28)
+    .map(t => ({tx:t.tx, ty:t.ty, x:(t.tx+.5)*T, y:(t.ty+.5)*T, done:false}));
+  const cset = new Set(censusTiles.map(t => idx(t.tx, t.ty)));
+  censusHouseCount = houses.filter(h => [[1,0],[-1,0],[0,1],[0,-1]].some(([dx,dy]) => cset.has(idx(h.x+dx, h.y+dy)))).length;
+  // mission 10: six homes for food parcels from the church
+  reliefHomes = pickHomes(LMK['Church'], 6, [12, 16, 24], 3).map(h => ({house:h, done:false}));
+  // mission 11: a patient's home near the tavern that a caller's description singles out
+  const tav = LMK['Tavern'];
+  emNear = roadHouses.filter(h => dT(h, tav) <= 9);
+  const keyOf = h => h.roof.n + '|' + h.feature;
+  const uniq = emNear.filter(h => !used.has(h) && dT(h, tav) >= 2 && dT(h, tav) <= 7 && emNear.filter(o => keyOf(o) === keyOf(h)).length === 1);
+  const withFeat = uniq.filter(h => h.feature);
+  emHouse = withFeat.length ? pick(withFeat) : uniq.length ? pick(uniq) : null;
+  if (!emHouse || clinicHomes.length < 3 || kids.length < 3 || reliefHomes.length < 4 || leaks.length < 2) return false;
+  used.add(emHouse);
+  emDesc = `${cap(emHouse.roof.n)} roof with ${emHouse.feature ? FNAME[emHouse.feature] : 'an empty yard'}, a few houses from the Tavern`;
+  return true;
+}
+
+/* ---------- static rendering ---------- */
+function circ(g,x,y,r,fill){g.fillStyle=fill;g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fill();}
+function rr(g,x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath();}
+function corr(g,x,y,w,h,base){
+  g.fillStyle = base; g.fillRect(x,y,w,h);
+  g.fillStyle = 'rgba(0,0,0,.13)'; for (let i = 2; i < w; i += 4) g.fillRect(x+i, y, 1.5, h);
+  g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(x, y, w, 2);
+  g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 1; g.strokeRect(x+.5, y+.5, w-1, h-1);
+}
+function shadow(g,x,y,w,h){g.fillStyle='rgba(60,35,10,.26)';g.fillRect(x+4,y+5,w,h);}
+
+function drawHouse(g,h){
+  const x = h.x*T, y = h.y*T;
+  if (h.feature === 'fence'){
+    g.strokeStyle = '#7a5530'; g.lineWidth = 2; g.setLineDash([4,3]);
+    g.strokeRect(x+2, y+2, T-4, T-4); g.setLineDash([]);
+  }
+  const rx = x+6, ry = y+5, rw = 28, rh = h.feature === 'car' ? 21 : 28;
+  shadow(g, rx, ry, rw, rh);
+  corr(g, rx, ry, rw, rh, h.roof.c);
+  circ(g, rx+7, ry+rh/2, 2.2, '#8d8a84'); circ(g, rx+rw-8, ry+rh/2+3, 2.2, '#8d8a84');
+  if (h.feature === 'dish'){ circ(g, rx+rw-6, ry+6, 5, '#dcdcdc'); g.strokeStyle='#555'; g.lineWidth=1; g.stroke(); circ(g, rx+rw-6, ry+6, 1.4, '#555'); }
+  if (h.feature === 'tree'){ circ(g, x+T-7, y+T-7, 9, '#2f7a3c'); circ(g, x+T-9, y+T-9, 5, '#55a25b'); }
+  if (h.feature === 'car'){
+    g.fillStyle = 'rgba(40,25,10,.3)'; rr(g, x+11, y+T-11, 20, 9, 3); g.fill();
+    g.fillStyle = h.carC; rr(g, x+9, y+T-13, 20, 9, 3); g.fill();
+    g.fillStyle = 'rgba(30,40,55,.7)'; g.fillRect(x+13, y+T-12, 4, 7); g.fillRect(x+22, y+T-12, 3, 7);
+  }
+}
+
+function drawLandmark(g,L){
+  const x = L.x*T, y = L.y*T;
+  g.save();
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  switch (L.name){
+    case 'Spaza Shop':
+      shadow(g, x+8, y+10, 64, 60);
+      corr(g, x+8, y+10, 64, 42, '#c8443a');
+      g.fillStyle = '#f2c230'; g.fillRect(x+8, y+52, 64, 18);
+      g.fillStyle = '#1f4f8a'; g.font = '800 11px Manrope, sans-serif'; g.fillText('SPAZA', x+40, y+61);
+      break;
+    case 'Church':
+      shadow(g, x+18, y+5, 44, 70);
+      g.fillStyle = '#ece7dc'; g.fillRect(x+18, y+5, 44, 70);
+      g.fillStyle = '#cfc8b9'; g.fillRect(x+39, y+5, 2, 70);
+      g.strokeStyle = 'rgba(0,0,0,.3)'; g.strokeRect(x+18.5, y+5.5, 43, 69);
+      g.fillStyle = '#6b4b2a'; g.fillRect(x+37, y+16, 6, 28); g.fillRect(x+29, y+23, 22, 6);
+      break;
+    case 'Big Marula Tree':
+      circ(g, x+45, y+46, 35, 'rgba(40,30,10,.25)');
+      circ(g, x+40, y+40, 35, '#2e6b34'); circ(g, x+33, y+34, 22, '#3f8a45');
+      circ(g, x+50, y+30, 14, '#58a35a'); circ(g, x+30, y+52, 12, '#4f9a4f');
+      circ(g, x+52, y+52, 3, '#e8d36a'); circ(g, x+24, y+30, 3, '#e8d36a'); circ(g, x+44, y+20, 3, '#e8d36a');
+      break;
+    case 'Water Tank':
+      shadow(g, x+14, y+14, 52, 52);
+      g.fillStyle = '#8f8c86'; g.fillRect(x+14, y+14, 52, 52);
+      circ(g, x+40, y+40, 25, '#2f6a3f');
+      g.strokeStyle = '#24543a'; g.lineWidth = 2;
+      g.beginPath(); g.arc(x+40, y+40, 18, 0, Math.PI*2); g.stroke();
+      g.beginPath(); g.arc(x+40, y+40, 11, 0, Math.PI*2); g.stroke();
+      circ(g, x+40, y+40, 5, '#4a9a62');
+      break;
+    case 'Soccer Field':
+      g.fillStyle = '#c9a676'; g.fillRect(x+1, y+6, 78, 68);
+      g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 1.6;
+      g.strokeRect(x+5, y+10, 70, 60);
+      g.beginPath(); g.moveTo(x+40, y+10); g.lineTo(x+40, y+70); g.stroke();
+      g.beginPath(); g.arc(x+40, y+40, 9, 0, Math.PI*2); g.stroke();
+      g.strokeRect(x+5, y+30, 9, 20); g.strokeRect(x+66, y+30, 9, 20);
+      g.lineWidth = 3; g.strokeStyle = '#fff';
+      g.beginPath(); g.moveTo(x+3, y+35); g.lineTo(x+3, y+45); g.moveTo(x+77, y+35); g.lineTo(x+77, y+45); g.stroke();
+      break;
+    case 'Taxi Rank':
+      g.fillStyle = '#6f6b66'; g.fillRect(x+2, y+2, 76, 76);
+      g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 1.5; g.setLineDash([5,4]);
+      for (let i = 0; i < 4; i++){ g.beginPath(); g.moveTo(x+6+i*23, y+8); g.lineTo(x+6+i*23, y+56); g.stroke(); }
+      g.setLineDash([]);
+      for (let i = 0; i < 3; i++){
+        const bx = x+10+i*23, by = y+12;
+        g.fillStyle = 'rgba(0,0,0,.3)'; rr(g, bx+2, by+3, 15, 36, 4); g.fill();
+        g.fillStyle = '#f1f1ee'; rr(g, bx, by, 15, 36, 4); g.fill();
+        g.fillStyle = '#4d6f99'; g.fillRect(bx+2, by+3, 11, 6);
+        g.fillStyle = i === 1 ? '#e2553b' : '#2b8a55'; g.fillRect(bx, by+22, 15, 3);
+      }
+      break;
+    case 'Tavern':
+      shadow(g, x+8, y+10, 64, 60);
+      corr(g, x+8, y+10, 64, 44, '#d9772f');
+      g.fillStyle = '#2c2a33'; g.fillRect(x+8, y+54, 64, 16);
+      g.fillStyle = '#f2c230'; g.font = '800 11px Manrope, sans-serif'; g.fillText('TAVERN', x+40, y+62);
+      break;
+    case 'Clinic':
+      shadow(g, x+6, y+12, 68, 54);
+      g.fillStyle = '#f3f0ea'; g.fillRect(x+6, y+12, 68, 54);
+      g.strokeStyle = 'rgba(0,0,0,.3)'; g.strokeRect(x+6.5, y+12.5, 67, 53);
+      g.fillStyle = '#2a9d6a'; g.fillRect(x+34, y+24, 12, 30); g.fillRect(x+25, y+33, 30, 12);
+      break;
+    case 'Crèche':
+      shadow(g, x+6, y+6, 44, 38);
+      corr(g, x+6, y+6, 44, 38, '#e98fa6');
+      g.fillStyle = '#ead59c'; g.fillRect(x+48, y+46, 26, 26);
+      g.strokeStyle = '#5a5a5a'; g.lineWidth = 2;
+      g.beginPath(); g.moveTo(x+10, y+56); g.lineTo(x+40, y+56); g.stroke();
+      g.lineWidth = 1; g.beginPath(); g.moveTo(x+18, y+56); g.lineTo(x+18, y+66); g.moveTo(x+32, y+56); g.lineTo(x+32, y+66); g.stroke();
+      circ(g, x+18, y+68, 3, '#3d6fb6'); circ(g, x+32, y+68, 3, '#e0b23a');
+      circ(g, x+58, y+56, 4, '#e2553b'); circ(g, x+66, y+64, 3, '#2bb673');
+      break;
+    default: // Community Hall
+      shadow(g, x+4, y+10, 72, 60);
+      corr(g, x+4, y+10, 72, 60, '#7d8790');
+      g.fillStyle = 'rgba(255,255,255,.25)'; g.fillRect(x+4, y+39, 72, 2);
+      break;
+  }
+  g.restore();
+}
+
+function drawLabel(g,L){
+  g.save();
+  g.font = '700 12px Manrope, system-ui, sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  const w = g.measureText(L.name).width + 14, h = 19;
+  const cx = Math.max(w/2+2, Math.min(W*T - w/2 - 2, L.x*T + T));
+  const cy = Math.max(h/2+2, L.y*T - 9);
+  g.fillStyle = 'rgba(29,35,48,.9)'; rr(g, cx-w/2, cy-h/2, w, h, 9); g.fill();
+  g.fillStyle = '#fff'; g.fillText(L.name, cx, cy+.5);
+  g.restore();
+}
+
+
+function buildWorld(){
+  const RS = (window.devicePixelRatio || 1) > 1.4 ? 2 : 1;
+  worldCv = document.createElement('canvas');
+  worldCv.width = W*T*RS; worldCv.height = H*T*RS;
+  const g = worldCv.getContext('2d'); g.scale(RS, RS);
+  g.fillStyle = '#d8b682'; g.fillRect(0, 0, W*T, H*T);
+  for (let i = 0; i < 10000; i++){ g.fillStyle = rand() < .5 ? 'rgba(160,110,60,.18)' : 'rgba(255,240,200,.22)'; g.fillRect(rand()*W*T, rand()*H*T, 2, 2); }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++){
+    const t = grid[idx(x,y)];
+    if (t === ROAD){ g.fillStyle = '#b88c5a'; g.fillRect(x*T, y*T, T, T); }
+    if (t === FIELD){
+      g.fillStyle = '#b48a57'; g.fillRect(x*T, y*T, T, T);
+      for (let r = 0; r < 4; r++){
+        const yy = y*T + 5 + r*10;
+        g.fillStyle = 'rgba(110,70,35,.35)'; g.fillRect(x*T, yy+3, T, 2);
+        for (let k = 0; k < 5; k++) circ(g, x*T + 4 + k*8 + (r%2)*4, yy, 2.6, k % 2 ? '#6e9b3a' : '#5e8a31');
+      }
+    }
+  }
+  g.strokeStyle = 'rgba(100,65,30,.2)'; g.lineWidth = 2;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (grid[idx(x,y)] === ROAD){
+    g.beginPath();
+    if (tile(x-1,y) === ROAD || tile(x+1,y) === ROAD){ g.moveTo(x*T, y*T+13); g.lineTo(x*T+T, y*T+13); g.moveTo(x*T, y*T+27); g.lineTo(x*T+T, y*T+27); }
+    if (tile(x,y-1) === ROAD || tile(x,y+1) === ROAD){ g.moveTo(x*T+13, y*T); g.lineTo(x*T+13, y*T+T); g.moveTo(x*T+27, y*T); g.lineTo(x*T+27, y*T+T); }
+    g.stroke();
+  }
+  for (let i = 0; i < 5000; i++){ const x = rand()*W*T, y = rand()*H*T; if (tile(Math.floor(x/T), Math.floor(y/T)) !== ROAD) continue; g.fillStyle = rand() < .5 ? 'rgba(120,80,40,.25)' : 'rgba(240,210,160,.25)'; g.fillRect(x, y, 2.5, 2.5); }
+  g.lineWidth = 1.3; g.strokeStyle = 'rgba(105,128,58,.75)';
+  for (let i = 0; i < 340; i++){
+    const x = rand()*W*T, y = rand()*H*T;
+    if (tile(Math.floor(x/T), Math.floor(y/T)) !== SAND) continue;
+    g.beginPath(); for (let k = -2; k <= 2; k++){ g.moveTo(x+k*2, y); g.lineTo(x+k*2.6, y-5-rand()*3); } g.stroke();
+  }
+  for (const h of houses) drawHouse(g, h);
+  for (const L of landmarks) drawLandmark(g, L);
+  for (const L of landmarks) if (!REQ_LM.includes(L.name)) drawLabel(g, L);
+  const x0 = (farm.x+.5)*T, y0 = (farm.y+.5)*T, x1 = (farm.x+7.5)*T, y1 = (farm.y+7.5)*T;
+  const gTop = farm.gy*T, gBot = (farm.gy+1)*T;
+  const segs = [[x0,y0,x1,y0],[x1,y0,x1,y1],[x1,y1,x0,y1],[x0,y1,x0,gBot],[x0,gTop,x0,y0]];
+  g.lineCap = 'round';
+  for (const [a,b,c,d] of segs){
+    g.strokeStyle = '#6e4a26'; g.lineWidth = 5; g.beginPath(); g.moveTo(a,b); g.lineTo(c,d); g.stroke();
+    g.strokeStyle = '#a77a48'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(a,b); g.lineTo(c,d); g.stroke();
+    const len = Math.hypot(c-a, d-b), n = Math.round(len/20);
+    for (let i = 0; i <= n; i++){ const px = a + (c-a)*i/n, py = b + (d-b)*i/n; g.fillStyle = '#4f3216'; g.fillRect(px-3, py-3, 6, 6); }
+  }
+  if (farm.y >= 3){ const fhx = (farm.x+1)*T, fhy = (farm.y-2)*T + 2; shadow(g, fhx, fhy, 56, 30); corr(g, fhx, fhy, 56, 30, '#9aa3ab'); }
+
+  const MS = 4;
+  miniCv = document.createElement('canvas'); miniCv.width = W*MS; miniCv.height = H*MS;
+  const m = miniCv.getContext('2d');
+  m.fillStyle = '#cfae7b'; m.fillRect(0, 0, W*MS, H*MS);
+  const MC = {[ROAD]:'#9c7448', [FIELD]:'#a98352', [FENCE]:'#5d3d1e', [GATE]:'#5d3d1e'};
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++){
+    const c = MC[grid[idx(x,y)]]; if (c){ m.fillStyle = c; m.fillRect(x*MS, y*MS, MS, MS); }
+  }
+  for (const h of houses){ m.fillStyle = h.roof.c; m.fillRect(h.x*MS+.5, h.y*MS+.5, MS-1, MS-1); }
+  for (const L of landmarks){ m.fillStyle = '#1d2330'; m.fillRect(L.x*MS, L.y*MS, MS*2, MS*2); }
+}
+
+/* ---------- missions ---------- */
+const MISSIONS = [
+  {key:'spaza', name:'Spaza Shop', market:'Business address', par:80, desc:'Collect 15 coins and buy something at the spaza.'},
+  {key:'farm', name:'Farm', market:'Agriculture', par:70, desc:'Ride out of town and mow all the grass on the plot.'},
+  {key:'solar', name:'Ndlovu home', market:'Solar and utilities', par:75, desc:'Collect 4 solar panels and install them at the family’s home.'},
+  {key:'clinic', name:'Clinic', market:'Health', par:75, desc:'Visit the flagged homes for a health campaign, then report back to the clinic.'},
+  {key:'field', name:'Soccer Field', market:'Sports', par:40, desc:'Ride through the 4 corner flags in order to map the field.'},
+  {key:'taxi', name:'Taxi Rank', market:'Transport', par:80, desc:'Pick up passengers at the numbered stops in order, then bring the taxi back to the rank.'},
+  {key:'school', name:'Crèche', market:'Education', par:70, desc:'Collect the children from their homes and drop them at the crèche.'},
+  {key:'water', name:'Water Tank', market:'Municipal water', par:70, desc:'Search the blue zones for burst pipes and log each leak.'},
+  {key:'census', name:'Community Hall', market:'Government and census', par:65, desc:'Ride every dotted street around the community hall to count its households.'},
+  {key:'relief', name:'Church', market:'NGOs and relief', par:95, desc:'Carry food parcels from the church to the marked homes, 3 at a time.'},
+  {key:'emergency', name:'Emergency call', market:'Emergency services', par:45, desc:'Find a patient’s home from a caller’s description, against the clock.'},
+  {key:'finale', name:'Verified tour', market:'Every place', par:110, desc:'Revisit every place you verified, in any order.'}
+];
+const NM = MISSIONS.length, NADDR = NM - 1;
+const cv = document.getElementById('game'), ctx = cv.getContext('2d');
+const mm = document.getElementById('minimap'), mctx = mm.getContext('2d');
+const $ = id => document.getElementById(id);
+$('how').innerHTML = `<dt>Ride</dt><dd>Arrow keys or WASD. On a phone, drag anywhere on the map. Space does the mission action.</dd>` +
+  MISSIONS.map((M, i) => `<dt>${i+1}. ${M.name}</dt><dd>${M.desc}</dd>`).join('');
+let timeLimit = 0;
+const fmt = s => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`; };
+let state = 'start', mission = 0, elapsed = 0, coinCount = 0, collected = 0, verifiedCount = 0, cutCount = 0, panelsGot = 0, flagNext = 0, allDone = false;
+let stopNext = 0, kidsOn = 0, censusDone = 0, carrying = 0, delivered = 0, missionStart = 0, emTime = 0, emDirect = 0, emDistM = 0, emLastWrong = null;
+let stars = [], times = [];
+let addr = {};
+let P = {x:0, y:0, ang:0, moving:false, mowing:false};
+let particles = [], tAnim = 0, zoom = 1, cam = {x:0, y:0}, dpr = 1, cw = 0, ch = 0;
+const keys = {};
+let joy = null;
+
+const hc = h => ({x:(h.x+.5)*T, y:(h.y+.5)*T});
+const lmPos = L => ({x:L.cx*T, y:L.cy*T, tagY:L.y*T - 12});
+function missionPos(i){
+  switch (MISSIONS[i].key){
+    case 'spaza': return lmPos(spaza);
+    case 'farm': return {x:(farm.x+4)*T, y:(farm.y+4)*T, tagY:farm.y*T + T/2 - 22};
+    case 'solar': { const c = hc(solarHouse); return {x:c.x, y:c.y, tagY:solarHouse.y*T - 10}; }
+    case 'clinic': return lmPos(clinic);
+    case 'field': return {x:soccer.cx*T, y:soccer.cy*T, tagY:soccer.y*T - 30};
+    case 'taxi': return lmPos(LMK['Taxi Rank']);
+    case 'school': return lmPos(LMK['Crèche']);
+    case 'water': return lmPos(LMK['Water Tank']);
+    case 'census': return lmPos(LMK['Community Hall']);
+    case 'relief': return lmPos(LMK['Church']);
+    case 'emergency': { const c = hc(emHouse); return {x:c.x, y:c.y, tagY:emHouse.y*T - 10}; }
+    default: return null;
+  }
+}
+
+function makeAddresses(){
+  const code = () => Array.from({length:4}, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random()*32)]).join('');
+  const gps = (px, py) => `${(-25.6 - py/T*0.000225).toFixed(5)}, ${(28.3 + px/T*0.00025).toFixed(5)}`;
+  const num = (a, b) => a + Math.floor(Math.random()*(b-a));
+  const p = i => missionPos(i);
+  const s1 = num(1000, 1900), s3 = num(2000, 2900), n4 = num(10, 99);
+  addr.spaza = {short:`Stand ${s1}, Ubuntu St`, id:`SPZ-${code()}`, title:'Mama Thoko’s Spaza'};
+  addr.spaza.rows = [['Business','Mama Thoko’s Spaza'],['Street address',`Stand ${s1}, Ubuntu Street`],['Area','Extension 4, Sizanani'],['Postal code','0999'],['GPS',gps(p(0).x,p(0).y)],['Location ID',addr.spaza.id],['Verified by','Owner consent recorded']];
+  addr.farm = {short:'Portion 3, Sizahoek 412-JR', id:`FP-${String(num(10,99)).padStart(4,'0')}`, title:'Nomsa Dlamini’s maize plot'};
+  addr.farm.rows = [['Plot ID',addr.farm.id],['Farmer','Nomsa Dlamini'],['Legal description','Portion 3 of the farm Sizahoek 412-JR'],['Crop','Maize'],['Plot area','2.25 ha (150 m × 150 m)'],['Boundary','4 corner points captured'],['Centre GPS',gps(p(1).x,p(1).y)],['Record owner','The farmer · consent recorded']];
+  addr.solar = {short:`Stand ${s3}, Imbali Cres`, id:`SOL-${code()}`, title:'Ndlovu family home'};
+  addr.solar.rows = [['Household','Ndlovu family'],['Street address',`Stand ${s3}, Imbali Crescent`],['Area','Extension 7, Sizanani'],['Service','Pay-as-you-go solar · 4 panels'],['Installation ID',addr.solar.id],['GPS',gps(p(2).x,p(2).y)],['Verified by','Household consent recorded']];
+  addr.clinic = {short:`${n4} Lwandle Rd`, id:`HF-${code()}`, title:'Sizanani Community Clinic'};
+  addr.clinic.rows = [['Facility','Sizanani Community Clinic'],['Street address',`${n4} Lwandle Road`],['Area','Sizanani Central'],['Facility ID',addr.clinic.id],['Catchment',`${clinicHomes.length} households visited and mapped`],['GPS',gps(p(3).x,p(3).y)],['Verified by','Health worker visits']];
+  addr.field = {short:'Cnr Thembeka Ave & Lwandle Rd', id:`SF-${code()}`, title:'Sizanani Community Sports Field'};
+  addr.field.rows = [['Facility','Sizanani Community Sports Field'],['Street address','Corner of Thembeka Avenue and Lwandle Road'],['Surface','Dirt pitch, no floodlights'],['Size','About 50 m × 40 m'],['Boundary','4 corner flags mapped'],['Facility ID',addr.field.id],['GPS',gps(p(4).x,p(4).y)],['Verified by','Boundary ridden']];
+  const rank = LMK['Taxi Rank'];
+  let routeTiles = 0, prev = {x:rank.cx*T, y:rank.cy*T};
+  for (const s of [...stops, prev]){ routeTiles += Math.hypot(s.x-prev.x, s.y-prev.y)/T; prev = s; }
+  addr.taxi = {short:'Sizanani Taxi Rank, Market St', id:`TR-${code()}`, title:'Sizanani Taxi Rank · Route 7'};
+  addr.taxi.rows = [['Facility','Sizanani Taxi Rank'],['Street address','Market Street, Sizanani Central'],['Route',`Route 7 · ${stops.length} stops mapped in order`],['Route length',`About ${Math.round(routeTiles*25/10)*10} m, rank to rank`],['Facility ID',addr.taxi.id],['GPS',gps(p(5).x,p(5).y)],['Verified by','Route ridden']];
+  const n7 = num(10, 99);
+  addr.school = {short:`${n7} Ithemba St`, id:`ECD-${code()}`, title:'Sunshine Crèche'};
+  addr.school.rows = [['Facility','Sunshine Crèche (ECD centre)'],['Street address',`${n7} Ithemba Street`],['Area','Extension 2, Sizanani'],['School run',`${kids.length} children’s homes mapped`],['Facility ID',addr.school.id],['GPS',gps(p(6).x,p(6).y)],['Verified by','Principal and parent consent recorded']];
+  addr.water = {short:'Reservoir, Hill Rd', id:`WT-${code()}`, title:'Sizanani reservoir tank'};
+  addr.water.rows = [['Asset','Sizanani reservoir tank'],['Location','Hill Road, Sizanani'],['Asset ID',addr.water.id],['Faults logged',`${leaks.length} burst pipes, each with its own GPS point`],['GPS',gps(p(7).x,p(7).y)],['Verified by','Fault inspection']];
+  const n9 = num(10, 99);
+  addr.census = {short:`${n9} Simunye Ave`, id:`CH-${code()}`, title:'Sizanani Community Hall'};
+  addr.census.rows = [['Facility','Sizanani Community Hall'],['Street address',`${n9} Simunye Avenue`],['Enumeration area',`EA-${num(1000, 9999)}`],['Households counted',`${censusHouseCount}`],['Streets covered',`${censusTiles.length} street segments`],['GPS',gps(p(8).x,p(8).y)],['Verified by','Enumerator ride-through']];
+  const n10 = num(10, 99);
+  addr.relief = {short:`${n10} Grace Rd`, id:`NGO-${code()}`, title:'St Luke’s Church food bank'};
+  addr.relief.rows = [['Facility','St Luke’s Church food bank'],['Street address',`${n10} Grace Road`],['Area','Sizanani Central'],['Deliveries',`${reliefHomes.length} households reached`],['Depot ID',addr.relief.id],['GPS',gps(p(9).x,p(9).y)],['Verified by','Recipient consent recorded']];
+  const s11 = num(3000, 3900);
+  addr.emergency = {short:`Stand ${s11}, Tavern Ln`, id:`EMS-${code()}`, title:'Dube family home'};
+  addr.emergency.rows = [['Household','Dube family'],['Street address',`Stand ${s11}, Tavern Lane`],['Caller said',`“${emDesc}”`],['Incident ID',addr.emergency.id],['GPS',gps(p(10).x,p(10).y)],['Verified by','Description matched to an address']];
+}
+
+function resetGame(seed){
+  let s = seed >>> 0, tries = 0;
+  while (!generate(s) && tries++ < 60) s = (s + 7919) >>> 0;
+  buildWorld();
+  P = {x:spawn.x, y:spawn.y, ang:0, moving:false, mowing:false};
+  state = 'start'; mission = 0; elapsed = 0; coinCount = 0; collected = 0; verifiedCount = 0; cutCount = 0; panelsGot = 0; flagNext = 0; allDone = false;
+  stopNext = 0; kidsOn = 0; censusDone = 0; carrying = 0; delivered = 0; missionStart = 0; emTime = 0; emDirect = 0; emDistM = 0; emLastWrong = null;
+  stars = []; times = []; tour = [];
+  particles = [];
+  makeAddresses();
+  updateHud(); renderObj();
+}
+
+function startPlay(){
+  $('scr-start').classList.add('hidden');
+  $('scr-modal').classList.add('hidden');
+  $('bottom').classList.remove('hidden');
+  state = 'play';
+  renderObj(); updateHud();
+}
+
+const near = (pt, r) => Math.hypot(P.x - pt.x, P.y - pt.y) < r;
+const nearSpaza = () => near({x:spaza.cx*T, y:spaza.cy*T}, 78);
+const nearSolar = () => near(hc(solarHouse), T*1.7);
+const inPlot = () => { const tx = Math.floor(P.x/T), ty = Math.floor(P.y/T); return tx > farm.x && tx < farm.x+7 && ty > farm.y && ty < farm.y+7; };
+const visitedCount = () => clinicHomes.filter(c => c.visited).length;
+const leaksFound = () => leaks.filter(l => l.found).length;
+const totalStars = () => stars.reduce((a, b) => a + (b || 0), 0);
+const starStr = n => '★'.repeat(n) + '☆'.repeat(3 - n);
+
+function actionInfo(){
+  const k = MISSIONS[mission]?.key;
+  if (k === 'spaza') return {label:'Buy at spaza', ready: coinCount >= PRICE && nearSpaza()};
+  if (k === 'solar') return {label:'Install solar', ready: panelsGot >= 4 && nearSolar()};
+  return null;
+}
+
+function renderObj(){
+  if (allDone) return;
+  const o = $('obj');
+  const M = MISSIONS[mission];
+  o.className = ['','s1','s2'][mission % 3];
+  let txt, frac, prog;
+  switch (M.key){
+    case 'spaza':
+      if (coinCount < PRICE){ txt = `Ride the streets and pick up ${PRICE} coins. Gold dots on the minimap show where they are.`; frac = coinCount/PRICE; prog = `${coinCount}/${PRICE} coins`; }
+      else { txt = `You have ${coinCount} coins. The spaza has no address on record yet. Ride up to it and press Buy.`; frac = 1; prog = 'Ready to buy'; }
+      break;
+    case 'farm':
+      txt = inPlot() ? 'Ride over every patch of long grass until the whole plot is mowed.' : 'The farm east of town has no address yet. Ride through the open gate and mow all the grass.';
+      frac = cutCount/grassTiles.length; prog = `${Math.floor(frac*100)}% cut`;
+      break;
+    case 'solar':
+      if (panelsGot < 4){ txt = 'Pick up the 4 solar panels dropped around town (blue squares on the minimap).'; frac = panelsGot/4; prog = `${panelsGot}/4 panels`; }
+      else { txt = 'You have all 4 panels. Ride to the Ndlovu home and press Install.'; frac = 1; prog = 'Ready to install'; }
+      break;
+    case 'clinic': {
+      const v = visitedCount(), n = clinicHomes.length;
+      if (v < n){ txt = `Health campaign: visit the ${n} homes with red flags near the clinic. Ride up to each door.`; frac = v/n; prog = `${v}/${n} homes`; }
+      else { txt = 'Every flagged home is visited. Ride back to the clinic to report.'; frac = 1; prog = 'Report to clinic'; }
+      break;
+    }
+    case 'field':
+      txt = `Ride through the corner flags in order, 1 to 4, to map the field's boundary. Next: flag ${Math.min(flagNext+1, 4)}.`;
+      frac = flagNext/4; prog = `${flagNext}/4 flags`;
+      break;
+    case 'taxi': {
+      const n = stops.length;
+      if (stopNext < n){ txt = `Route 7 has never been mapped. Pick up passengers at the blue stops in order. Next: stop ${stopNext+1}.`; frac = stopNext/(n+1); prog = `${stopNext}/${n} stops`; }
+      else { txt = 'Everyone is on board. Drive the taxi back to the Taxi Rank to finish the route.'; frac = n/(n+1); prog = 'Return to the rank'; }
+      break;
+    }
+    case 'school': {
+      const n = kids.length;
+      if (kidsOn < n){ txt = `School run: collect the children waiting outside their homes (yellow flags). The crèche has never had a mapped route.`; frac = kidsOn/(n+1); prog = `${kidsOn}/${n} children`; }
+      else { txt = 'All the children are on board. Drop them off at the crèche.'; frac = n/(n+1); prog = 'Drop off at the crèche'; }
+      break;
+    }
+    case 'water': {
+      const f = leaksFound(), n = leaks.length;
+      txt = 'Burst pipes have been reported, but nobody knows exactly where. Search the blue zones: puddles grow bigger as you get close to a leak.';
+      frac = f/n; prog = `${f}/${n} leaks logged`;
+      break;
+    }
+    case 'census':
+      txt = 'Count the block around the community hall: ride over every purple-dotted street.';
+      frac = censusDone/censusTiles.length; prog = `${Math.floor(frac*100)}% counted`;
+      break;
+    case 'relief': {
+      const n = reliefHomes.length, left = n - delivered;
+      if (carrying === 0 && left > 0){ txt = `Load food parcels at the Church. You can carry ${CARRY} at a time.`; }
+      else { txt = `Deliver parcels to the homes with purple flags. You're carrying ${carrying}.`; }
+      frac = delivered/n; prog = `${delivered}/${n} delivered`;
+      break;
+    }
+    case 'emergency':
+      txt = `Ambulance call! The caller says: “${emDesc}.” There's no address on record, so you'll have to find it.`;
+      frac = 0; prog = `${fmt(elapsed - missionStart)} searching`;
+      break;
+    default: {
+      const g = tour.filter(t => t.got).length, n = tour.length;
+      txt = 'Final round: ride past every place you verified to check it’s still findable. The arrow points to the nearest one.';
+      frac = n ? g/n : 0; prog = `${g}/${n} places`;
+    }
+  }
+  $('o-title').textContent = M.name;
+  $('o-tag').textContent = `Mission ${mission+1} of ${NM} · ${M.market}`;
+  $('o-txt').textContent = txt;
+  $('o-fill').style.width = (frac*100).toFixed(1) + '%'; $('o-prog').textContent = prog;
+  const a = actionInfo();
+  $('btn-buy').classList.toggle('hidden', !a);
+  if (a){ $('btn-lbl').textContent = a.label; $('btn-buy').setAttribute('aria-disabled', String(!a.ready)); }
+}
+
+let toastTimer = 0;
+function toast(msg, kind){
+  const el = $('toast'); el.textContent = msg; el.className = 'show ' + (kind || '');
+  toastTimer = 2.8;
+}
+
+function updateHud(){
+  if (timeLimit){
+    const left = timeLimit - elapsed;
+    $('st-time').textContent = fmt(left);
+    $('st-time-lbl').textContent = 'Time left';
+    $('st-time-wrap').classList.toggle('low', left <= 15 && state === 'play');
+  } else {
+    $('st-time').textContent = fmt(Math.floor(elapsed));
+    $('st-time-lbl').textContent = 'Time';
+    $('st-time-wrap').classList.remove('low');
+  }
+  const v = Math.min(verifiedCount, NADDR);
+  $('st-mis').textContent = `${Math.min(mission+1, NM)}/${NM}`;
+  $('st-coins').textContent = coinCount;
+  $('st-ver').textContent = `${v}/${NADDR}`;
+  $('st-ver-wrap').classList.toggle('ok', v === NADDR);
+  $('st-stars').textContent = totalStars();
+}
+
+function burst(x, y, cols, n, speed){
+  if (reduceMotion) return;
+  for (let i = 0; i < n; i++){ const a = Math.random()*Math.PI*2, s = speed*(.4 + Math.random()*.8); particles.push({x, y, vx:Math.cos(a)*s, vy:Math.sin(a)*s, life:.8, max:.8, col:cols[i % cols.length], r:2.5 + Math.random()*1.5}); }
+}
+
+function action(){
+  if (state !== 'play') return;
+  const k = MISSIONS[mission].key;
+  if (k === 'spaza'){
+    if (!nearSpaza()){ toast(coinCount < PRICE ? `Collect ${PRICE} coins first, then ride to the Spaza Shop.` : 'Ride right up to the Spaza Shop to buy.'); return; }
+    if (coinCount < PRICE){ toast(`You need ${PRICE} coins. You have ${coinCount}.`, 'gold'); return; }
+    coinCount -= PRICE;
+    completeMission();
+  } else if (k === 'solar'){
+    if (panelsGot < 4){ toast(`Collect all 4 solar panels first. You have ${panelsGot}.`); return; }
+    if (!nearSolar()){ toast('Ride right up to the Ndlovu home to install.'); return; }
+    completeMission();
+  }
+}
+
+function completeMission(){
+  if (state !== 'play') return;
+  const pos = missionPos(mission) || P;
+  burst(pos.x, pos.y, ['#2bb673','#fff','#f2c230'], 40, 180);
+  const d = elapsed - missionStart, par = MISSIONS[mission].par;
+  times[mission] = d;
+  stars[mission] = d <= par ? 3 : d <= par*1.6 ? 2 : 1;
+  verifiedCount++; updateHud();
+  showRecord(mission);
+}
+
+const COPY = {
+  spaza: {h:'The spaza now has an address', hd:'Location record', p:`You paid ${PRICE} coins at the spaza. A purchase is a natural moment to capture a location: the owner confirms it, the GPS point is recorded, and “the spaza near the church” becomes a structured address.`},
+  farm: {h:'The farm is on the map', hd:'Plot record', p:'Mowing covered the whole plot, so its boundary is now mapped. It becomes a plot record that the farmer owns and can share with co-ops, buyers and exporters.'},
+  solar: {h:'The Ndlovu home is on the grid', hd:'Household record', p:'The solar provider needs to find this home again for maintenance and payments. Installing the panels confirmed the household’s location, with the family’s consent.'},
+  clinic: {h:'The clinic and its catchment are mapped', hd:'Facility record', p:'Every flagged home has been visited, so the clinic now has a verified address and a mapped catchment of households for its next health campaign.'},
+  field: {h:'The soccer field is on the map', hd:'Facility record', p:'Riding the four corners mapped the field’s boundary. Sport departments, federations and sponsors can now find it and plan programmes around it.'},
+  taxi: {h:'The taxi route is on the map', hd:'Route record', p:'Riding the route captured every stop in order. Taxi associations and commuters can now plan, share and track Route 7, and the rank itself has a verified address.'},
+  school: {h:'The crèche and its school run are mapped', hd:'Facility record', p:'Every child’s home and the crèche now have verified locations, so the school run can be planned safely and the centre can register for early childhood support.'},
+  water: {h:'Every leak is logged with a location', hd:'Asset record', p:'Each burst pipe now has an exact GPS point tied to the reservoir, so the municipal crew drives straight to the fault instead of searching the street.'},
+  census: {h:'The block around the hall is counted', hd:'Enumeration record', p:'Riding every street counted each household in the area. Census and election teams get a complete, located household list instead of an estimate.'},
+  relief: {h:'Every food parcel reached its home', hd:'Delivery record', p:'Each delivery confirmed a household location with consent, so the next relief drive knows exactly where to go and who has already been reached.'},
+  emergency: {h:'The patient’s home is now findable', hd:'Address record', p:'The caller’s description is now matched to a verified address. Next time, the ambulance gets turn-by-turn directions instead of a guessing game.'},
+  finale: {h:'Every place checks out', hd:'Tour summary', p:'One ride through town, and every location you verified is still there, still findable and ready for any business or service to reuse.'}
+};
+
+function showRecord(i){
+  state = 'modal'; joy = null; for (const k in keys) keys[k] = false;
+  const key = MISSIONS[i].key, c = COPY[key];
+  const rows = key === 'finale'
+    ? [['Places revisited',`${tour.length} of ${tour.length}`],['Missions complete',`${NM} of ${NM}`],['Addresses verified',`${NADDR}`],['Total stars',`${totalStars()} of ${NM*3}`],['Total time',fmt(Math.floor(elapsed))]]
+    : addr[key].rows;
+  const next = MISSIONS[i+1];
+  const extra = key === 'emergency' ? `
+    <div class="compare">
+      <div><b>${fmt(emTime)}</b><span>Your search, description only</span></div>
+      <div class="good"><b>~${fmt(emDirect)}</b><span>Direct route with the address · ${emDistM} m</span></div>
+    </div>` : '';
+  $('modal-card').innerHTML = `
+    <div class="eyebrow ok">Mission ${i+1} of ${NM} complete${key === 'finale' ? '' : ' · address verified'}</div>
+    <h2>${c.h}</h2>
+    <div class="score"><span class="st" aria-label="${stars[i]} of 3 stars">${starStr(stars[i])}</span><span>${fmt(times[i])} · target ${fmt(MISSIONS[i].par)}</span></div>
+    <p>${c.p}</p>
+    ${extra}
+    <div class="rec">
+      <div class="hd"><span>${c.hd}</span><span>✓ Verified</span></div>
+      <dl>${rows.map((r,j) => `<dt class="ln" style="animation-delay:${(j*.12).toFixed(2)}s">${r[0]}</dt><dd class="ln" style="animation-delay:${(j*.12).toFixed(2)}s">${r[1]}</dd>`).join('')}</dl>
+    </div>
+    ${next ? `<p><b>Unlocked:</b> mission ${i+2}, ${next.name} (${next.market.toLowerCase()}).</p>` : ''}
+    <div class="row"><button class="btn" id="btn-cont" type="button">${next ? `Start mission ${i+2}` : 'See results'}</button></div>
+    <p class="fine">Demo data: the names, addresses and coordinates are made up.</p>`;
+  $('scr-modal').classList.remove('hidden');
+  $('bottom').classList.add('hidden');
+  const b = $('btn-cont'); b.focus();
+  b.addEventListener('click', () => {
+    if (next){ mission = i+1; startMission(); }
+    else { allDone = true; showEnd(); }
+  });
+}
+
+function nearestRoadTo(px, py){
+  let best = null, bd = 1e9;
+  for (let y = 0; y < H; y++) for (let x = 0; x < CITY; x++) if (grid[idx(x,y)] === ROAD){
+    const d = Math.hypot((x+.5)*T - px, (y+.5)*T - py); if (d < bd){ bd = d; best = {tx:x, ty:y}; }
+  }
+  return best;
+}
+function bfsSteps(sx, sy, goal){
+  const dist = new Int32Array(W*H).fill(-1), q = [idx(sx, sy)]; dist[q[0]] = 0;
+  for (let h = 0; h < q.length; h++){
+    const c = q[h], x = c % W, y = Math.floor(c / W);
+    if (goal(x, y)) return dist[c];
+    for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+      const nx = x+dx, ny = y+dy; if (!inb(nx, ny)) continue;
+      const t = grid[idx(nx, ny)]; if (t === HOUSE || t === LM || t === FENCE) continue;
+      const j = idx(nx, ny); if (dist[j] < 0){ dist[j] = dist[c] + 1; q.push(j); }
+    }
+  }
+  return -1;
+}
+
+function startMission(){
+  const k = MISSIONS[mission].key;
+  if (k === 'farm') farm.gateOpen = true;
+  if (k === 'emergency'){
+    const st = nearestRoadTo(clinic.cx*T, clinic.cy*T);
+    P.x = (st.tx+.5)*T; P.y = (st.ty+.5)*T;
+    const steps = bfsSteps(st.tx, st.ty, (x, y) => Math.abs(x-emHouse.x) + Math.abs(y-emHouse.y) === 1);
+    const s = steps > 0 ? steps : Math.round(Math.hypot(st.tx-emHouse.x, st.ty-emHouse.y));
+    emDistM = s*25; emDirect = s*T/190 + 2; emLastWrong = null;
+  }
+  if (k === 'finale') tour = MISSIONS.slice(0, NADDR).map((M, i) => ({...missionPos(i), name:M.name, got:false}));
+  missionStart = elapsed;
+  startPlay();
+  const msg = {
+    farm:'Mission 2: the farm gate is open. Ride east and mow all the grass.',
+    solar:'Mission 3: collect 4 solar panels, then install them at the Ndlovu home.',
+    clinic:'Mission 4: visit the flagged homes near the clinic.',
+    field:'Mission 5: ride through the soccer field’s corner flags, 1 to 4.',
+    taxi:'Mission 6: map taxi Route 7. Stops 1 onwards, then back to the rank.',
+    school:'Mission 7: school run. Collect the children, then drop them at the crèche.',
+    water:'Mission 8: find the burst pipes inside the blue search zones.',
+    census:'Mission 9: ride every dotted street around the community hall.',
+    relief:`Mission 10: load parcels at the Church, ${CARRY} at a time.`,
+    emergency:'Mission 11: emergency! You’re at the clinic with the ambulance. Find the patient.',
+    finale:'Final mission: revisit every place you verified.'
+  }[k];
+  if (msg) toast(msg, k === 'emergency' ? 'bad' : 'good');
+}
+
+function summaryList(){
+  return MISSIONS.map((M, i) => {
+    const ok = i < verifiedCount, st = stars[i] ? `<span class="st"> ${starStr(stars[i])}</span>` : '';
+    if (M.key === 'finale') return `<div class="mini-rec" style="${ok ? '' : 'border-left-color:#c9bda6;color:#6b6457'}"><b>${i+1}. ${M.name}${st}</b>${ok ? `All ${NADDR} places checked` : 'Not done'}</div>`;
+    const a = addr[M.key];
+    return `<div class="mini-rec" style="${ok ? '' : 'border-left-color:#c9bda6;color:#6b6457'}"><b>${i+1}. ${ok ? a.title : M.name + ' · not verified'}${st}</b>${ok ? `${a.short} · ${a.id}` : M.market}</div>`;
+  }).join('');
+}
+
+function showEnd(){
+  state = 'end';
+  $('modal-card').innerHTML = `
+    <div class="eyebrow ok">${timeLimit ? `All ${NM} missions inside the ${fmt(timeLimit)} timer` : `All ${NM} missions complete`}</div>
+    <h2>${NADDR} places found, ${NADDR} addresses verified</h2>
+    <div class="kpis">
+      <div class="kpi"><b>${fmt(Math.floor(elapsed))}</b><span>${timeLimit ? `Time · ${fmt(timeLimit - elapsed)} left` : 'Time'}</span></div>
+      <div class="kpi"><b>${collected}</b><span>Coins collected</span></div>
+      <div class="kpi"><b>${totalStars()}/${NM*3}</b><span>Stars</span></div>
+    </div>
+    <div class="mini-recs">${summaryList()}</div>
+    <p class="takeaway">A spaza, a farm, a home, a clinic, a sports field, a taxi route, a crèche, a water network, a census block, a food bank and an emergency call: none had an address anyone could look up. Now each has a verified, reusable location record.</p>
+    <p>Where formal addressing is incomplete, a verified address is what lets business, agriculture, utilities, health, sport, transport, education, water, government, relief and emergency services actually find people.</p>
+    <div class="row"><button class="btn" id="btn-again" type="button">Play again on a new map</button><button class="btn ghost" id="btn-timer" type="button">Change timer</button></div>
+    <p class="fine">Demo data: the names, addresses and coordinates are made up.</p>`;
+  wireEndButtons();
+}
+
+function timeUp(){
+  state = 'end'; joy = null; for (const k in keys) keys[k] = false;
+  $('modal-card').innerHTML = `
+    <div class="eyebrow">Time’s up</div>
+    <h2>The ${fmt(timeLimit)} timer ran out on mission ${mission+1} of ${NM}</h2>
+    <div class="kpis">
+      <div class="kpi"><b>${verifiedCount}/${NM}</b><span>Missions done</span></div>
+      <div class="kpi"><b>${Math.min(verifiedCount, NADDR)}/${NADDR}</b><span>Addresses</span></div>
+      <div class="kpi"><b>${totalStars()}</b><span>Stars</span></div>
+    </div>
+    <div class="mini-recs">${summaryList()}</div>
+    <div class="row"><button class="btn" id="btn-again" type="button">Try again on a new map</button><button class="btn ghost" id="btn-timer" type="button">Change timer</button></div>`;
+  wireEndButtons();
+  updateHud();
+}
+
+function wireEndButtons(){
+  $('scr-modal').classList.remove('hidden');
+  $('bottom').classList.add('hidden');
+  $('btn-again').focus();
+  $('btn-again').addEventListener('click', () => { resetGame(Date.now() >>> 0); startPlay(); });
+  $('btn-timer').addEventListener('click', () => {
+    resetGame(Date.now() >>> 0);
+    $('scr-modal').classList.add('hidden');
+    $('scr-start').classList.remove('hidden');
+    $('btn-start').focus();
+  });
+}
+
+function readTimer(){
+  const v = document.querySelector('input[name="timer"]:checked').value;
+  if (v === 'custom'){
+    const m = parseFloat($('t-mins').value);
+    return isFinite(m) && m > 0 ? Math.round(Math.min(60, m)*60) : 1080;
+  }
+  return parseInt(v, 10) || 0;
+}
+function beginFromStart(){ timeLimit = readTimer(); missionStart = elapsed; updateHud(); startPlay(); }
+$('t-mins').addEventListener('focus', () => { $('t-custom').checked = true; });
+$('t-mins').addEventListener('input', () => { $('t-custom').checked = true; });
+
+/* ---------- input ---------- */
+const KEYMAP = {ArrowLeft:'l', a:'l', A:'l', ArrowRight:'r', d:'r', D:'r', ArrowUp:'u', w:'u', W:'u', ArrowDown:'dn', s:'dn', S:'dn'};
+addEventListener('keydown', e => {
+  if (KEYMAP[e.key]){ keys[KEYMAP[e.key]] = true; if (state === 'play') e.preventDefault(); }
+  if (state === 'play' && (e.key === ' ' || e.key === 'e' || e.key === 'E')){ e.preventDefault(); action(); }
+  else if (state === 'start' && e.key === 'Enter' && e.target.tagName !== 'BUTTON'){ e.preventDefault(); beginFromStart(); }
+});
+addEventListener('keyup', e => { if (KEYMAP[e.key]) keys[KEYMAP[e.key]] = false; });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; joy = null; });
+cv.addEventListener('pointerdown', e => {
+  if (state !== 'play') return;
+  cv.setPointerCapture(e.pointerId);
+  joy = {id:e.pointerId, ox:e.clientX, oy:e.clientY, vx:0, vy:0};
+});
+cv.addEventListener('pointermove', e => {
+  if (!joy || e.pointerId !== joy.id) return;
+  let dx = e.clientX - joy.ox, dy = e.clientY - joy.oy; const d = Math.hypot(dx, dy), R = 50;
+  if (d > R){ joy.ox = e.clientX - dx/d*R; joy.oy = e.clientY - dy/d*R; dx = dx/d*R; dy = dy/d*R; }
+  joy.vx = dx/R; joy.vy = dy/R;
+});
+const endJoy = e => { if (joy && e.pointerId === joy.id) joy = null; };
+cv.addEventListener('pointerup', endJoy); cv.addEventListener('pointercancel', endJoy);
+$('btn-buy').addEventListener('click', action);
+$('btn-start').addEventListener('click', beginFromStart);
+
+/* ---------- loop ---------- */
+function blockedAt(px, py){
+  const tx = Math.floor(px/T), ty = Math.floor(py/T);
+  if (!inb(tx, ty)) return true;
+  const g = grid[idx(tx,ty)];
+  return g === HOUSE || g === LM || g === FENCE || (g === GATE && !farm.gateOpen);
+}
+function collides(x, y){ const r = 11; return blockedAt(x-r,y-r) || blockedAt(x+r,y-r) || blockedAt(x-r,y+r) || blockedAt(x+r,y+r); }
+
+function missionTick(k){
+  if (k === 'farm'){
+    for (const gt of grassTiles) if (!gt.cut && near({x:(gt.x+.5)*T, y:(gt.y+.5)*T}, 27)){
+      gt.cut = true; cutCount++;
+      burst((gt.x+.5)*T, (gt.y+.5)*T, ['#7fb24a','#5e8a31','#a9c96a'], 8, 70);
+      renderObj();
+      if (cutCount === grassTiles.length){ completeMission(); return; }
+    }
+  } else if (k === 'solar'){
+    for (const p of panels) if (!p.got && near(p, 26)){
+      p.got = true; panelsGot++;
+      burst(p.x, p.y, ['#3d6fb6','#9cc3ff','#fff'], 14, 100);
+      toast(panelsGot < 4 ? `Solar panel ${panelsGot} of 4 collected.` : 'All 4 panels collected. Ride to the Ndlovu home.', panelsGot < 4 ? '' : 'good');
+      renderObj();
+    }
+  } else if (k === 'clinic'){
+    for (const c of clinicHomes) if (!c.visited && near(hc(c.house), T*1.5)){
+      c.visited = true;
+      const p = hc(c.house); burst(p.x, p.y, ['#e2553b','#fff','#2bb673'], 14, 100);
+      const v = visitedCount();
+      toast(v < clinicHomes.length ? `Home visited (${v} of ${clinicHomes.length}).` : 'All homes visited. Report back to the clinic.', v < clinicHomes.length ? '' : 'good');
+      renderObj();
+    }
+    if (visitedCount() === clinicHomes.length && near({x:clinic.cx*T, y:clinic.cy*T}, 80)) completeMission();
+  } else if (k === 'field'){
+    const f = flags[flagNext];
+    if (f && near(f, 28)){
+      f.got = true; flagNext++;
+      burst(f.x, f.y, ['#f2c230','#fff','#e2553b'], 14, 100);
+      renderObj();
+      if (flagNext === 4) completeMission();
+      else toast(`Flag ${flagNext} done. Next: flag ${flagNext+1}.`);
+    }
+  } else if (k === 'taxi'){
+    const s = stops[stopNext];
+    if (s && near(s, 28)){
+      s.got = true; stopNext++;
+      burst(s.x, s.y, ['#3d6fb6','#fff','#f2c230'], 14, 100);
+      toast(stopNext < stops.length ? `Passengers on at stop ${stopNext}. Next: stop ${stopNext+1}.` : 'All passengers on board. Back to the Taxi Rank.', stopNext < stops.length ? '' : 'good');
+      renderObj();
+    }
+    if (stopNext >= stops.length && near(lmPos(LMK['Taxi Rank']), 80)) completeMission();
+  } else if (k === 'school'){
+    for (const c of kids) if (!c.got && near(hc(c.house), T*1.5)){
+      c.got = true; kidsOn++;
+      const p = hc(c.house); burst(p.x, p.y, ['#f2c230','#fff','#e98fa6'], 14, 100);
+      toast(kidsOn < kids.length ? `Child collected (${kidsOn} of ${kids.length}).` : 'Everyone is on board. Head to the crèche.', kidsOn < kids.length ? '' : 'good');
+      renderObj();
+    }
+    if (kidsOn === kids.length && near(lmPos(LMK['Crèche']), 80)) completeMission();
+  } else if (k === 'water'){
+    for (const l of leaks) if (!l.found && near(l, 34)){
+      l.found = true;
+      burst(l.x, l.y, ['#3d6fb6','#9cc3ff','#fff'], 18, 110);
+      const f = leaksFound();
+      toast(f < leaks.length ? `Leak ${f} of ${leaks.length} logged with a GPS point.` : 'All leaks logged.', f < leaks.length ? '' : 'good');
+      renderObj();
+      if (f === leaks.length){ completeMission(); return; }
+    }
+  } else if (k === 'census'){
+    for (const t of censusTiles) if (!t.done && near(t, 24)){
+      t.done = true; censusDone++;
+      burst(t.x, t.y, ['#8e5bd0','#fff'], 6, 60);
+      if (censusDone === censusTiles.length){ completeMission(); return; }
+    }
+  } else if (k === 'relief'){
+    const left = reliefHomes.length - delivered;
+    if (carrying < Math.min(CARRY, left) && near(lmPos(LMK['Church']), 85)){
+      carrying = Math.min(CARRY, left);
+      toast(`Loaded ${carrying} food parcel${carrying > 1 ? 's' : ''}. Deliver to the purple flags.`, 'good');
+      renderObj();
+    }
+    if (carrying > 0) for (const h of reliefHomes) if (!h.done && carrying > 0 && near(hc(h.house), T*1.5)){
+      h.done = true; carrying--; delivered++;
+      const p = hc(h.house); burst(p.x, p.y, ['#8e5bd0','#fff','#2bb673'], 14, 100);
+      const rest = reliefHomes.length - delivered;
+      toast(rest === 0 ? 'Every parcel delivered.' : carrying > 0 ? `Parcel delivered. ${carrying} left on the bike.` : `Parcel delivered. Back to the Church for more (${rest} to go).`, rest === 0 ? 'good' : '');
+      renderObj();
+      if (rest === 0){ completeMission(); return; }
+    }
+  } else if (k === 'emergency'){
+    if (near(hc(emHouse), T*1.4)){ emTime = elapsed - missionStart; completeMission(); return; }
+    for (const h of emNear) if (h !== emHouse && h !== emLastWrong && near(hc(h), T*1.1)){
+      emLastWrong = h;
+      toast(`Not this one: ${h.roof.n} roof${h.feature ? ' with ' + FNAME[h.feature] : ', empty yard'}. The caller said: “${emDesc}.”`, 'bad');
+      break;
+    }
+  } else if (k === 'finale'){
+    for (const t of tour) if (!t.got && near(t, 85)){
+      t.got = true;
+      burst(t.x, t.y, ['#2bb673','#f2c230','#fff'], 16, 110);
+      const g = tour.filter(o => o.got).length;
+      toast(g < tour.length ? `${t.name} checked (${g} of ${tour.length}).` : 'Every place checks out.', g < tour.length ? '' : 'good');
+      renderObj();
+      if (g === tour.length){ completeMission(); return; }
+    }
+  }
+}
+
+let objAcc = 0;
+function update(dt){
+  tAnim += dt;
+  if (state === 'play'){
+    elapsed += dt;
+    if (timeLimit && elapsed >= timeLimit){ elapsed = timeLimit; timeUp(); }
+  }
+  let ix = 0, iy = 0;
+  if (keys.l) ix--; if (keys.r) ix++; if (keys.u) iy--; if (keys.dn) iy++;
+  if (joy){ ix += joy.vx; iy += joy.vy; }
+  const len = Math.hypot(ix, iy);
+  if (len > 1){ ix /= len; iy /= len; }
+  if (state !== 'play'){ ix = iy = 0; }
+  P.moving = len > 0.15 && state === 'play';
+  const tx = Math.floor(P.x/T), ty = Math.floor(P.y/T), here = tile(tx, ty);
+  P.mowing = here === GRASS && MISSIONS[mission]?.key === 'farm';
+  if (P.moving){
+    let sp = 130;
+    if (here === ROAD || here === GATE) sp = 205;
+    if (here === GRASS){ const gt = grassTiles.find(g => g.x === tx && g.y === ty); sp = gt && !gt.cut ? 95 : 140; }
+    const nx = P.x + ix*sp*dt; if (!collides(nx, P.y)) P.x = nx;
+    const ny = P.y + iy*sp*dt; if (!collides(P.x, ny)) P.y = ny;
+    P.ang = Math.atan2(iy, ix);
+    if (!reduceMotion && !P.mowing && Math.random() < .6){
+      particles.push({x:P.x - Math.cos(P.ang)*16, y:P.y - Math.sin(P.ang)*16, vx:(Math.random()-.5)*30, vy:(Math.random()-.5)*30, life:.6, max:.6, col:'rgba(190,150,100,.6)', r:4 + Math.random()*3, dust:true});
+    }
+  }
+  if (state === 'play'){
+    const k = MISSIONS[mission].key;
+    // coins can be picked up any time
+    for (const c of coins) if (!c.got && near(c, 24)){
+      c.got = true; coinCount++; collected++;
+      burst(c.x, c.y, ['#f2c230','#fff3b0'], 10, 90);
+      if (k === 'spaza' && coinCount === PRICE) toast('Enough coins. Ride to the Spaza Shop and buy something.', 'gold');
+      updateHud(); renderObj();
+    }
+    missionTick(k);
+    if (state === 'play'){ objAcc += dt; if (objAcc > .25){ objAcc = 0; renderObj(); updateHud(); } }
+  }
+  for (const p of particles){ p.x += p.vx*dt; p.y += p.vy*dt; p.vx *= .92; p.vy *= .92; p.life -= dt; }
+  particles = particles.filter(p => p.life > 0);
+  if (toastTimer > 0){ toastTimer -= dt; if (toastTimer <= 0) $('toast').classList.remove('show'); }
+}
+
+function resize(){
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  cw = innerWidth; ch = innerHeight;
+  cv.width = Math.round(cw*dpr); cv.height = Math.round(ch*dpr);
+  zoom = Math.max(0.6, Math.min(1.4, Math.min(cw/(17*T), ch/(11*T))));
+  const r = mm.getBoundingClientRect();
+  mm.width = Math.round((r.width || 176)*dpr); mm.height = Math.round((r.height || 108)*dpr);
+}
+addEventListener('resize', resize);
+
+function drawPin(x, y, col, s){
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+  ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(0, 0, 6, 2.5, 0, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle = col; ctx.beginPath();
+  ctx.arc(0, -20, 9, Math.PI, 0); ctx.quadraticCurveTo(9, -11, 0, -1); ctx.quadraticCurveTo(-9, -11, -9, -20); ctx.fill();
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+  circ(ctx, 0, -20, 3.5, '#fff');
+  ctx.restore();
+}
+
+function drawTag(cx, cy, text, kind){
+  ctx.save();
+  ctx.font = '800 12px Manrope, system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  const tw = ctx.measureText(text).width, w = tw + 30, h = 22;
+  const x = Math.max(2, Math.min(W*T - w - 2, cx - w/2)), y = Math.max(2, cy - h/2);
+  ctx.fillStyle = kind === 'done' ? '#14794a' : kind === 'locked' ? 'rgba(70,70,74,.82)' : 'rgba(29,35,48,.94)';
+  rr(ctx, x, y, w, h, 11); ctx.fill();
+  if (kind === 'done'){ ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x+9, y+11); ctx.lineTo(x+12, y+14.5); ctx.lineTo(x+18, y+7.5); ctx.stroke(); }
+  else if (kind === 'locked'){
+    ctx.fillStyle = '#cfcfcf'; ctx.fillRect(x+9, y+10, 9, 7);
+    ctx.strokeStyle = '#cfcfcf'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(x+13.5, y+10, 3, Math.PI, 0); ctx.stroke();
+  } else {
+    const pulse = reduceMotion ? 0 : Math.sin(tAnim*5)*1.2;
+    circ(ctx, x+13, y+11, 4.5 + pulse, '#f08a24');
+  }
+  ctx.fillStyle = kind === 'locked' ? '#dedede' : '#fff'; ctx.fillText(text, x+23, y+h/2+.5);
+  ctx.restore();
+}
+
+function drawBike(){
+  ctx.fillStyle = '#222'; rr(ctx, 7, -2, 13, 4, 2); ctx.fill(); rr(ctx, -20, -2, 13, 4, 2); ctx.fill();
+  ctx.strokeStyle = '#2b6fb6'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(-14, 0); ctx.lineTo(13, 0); ctx.stroke();
+  ctx.strokeStyle = '#333'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(11, -8); ctx.lineTo(11, 8); ctx.stroke();
+  ctx.fillStyle = '#e2553b'; ctx.beginPath(); ctx.ellipse(-2, 0, 6, 9.5, 0, 0, Math.PI*2); ctx.fill();
+  ctx.strokeStyle = '#7a3a2a'; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.moveTo(0, -7); ctx.lineTo(10, -7); ctx.moveTo(0, 7); ctx.lineTo(10, 7); ctx.stroke();
+  const k = MISSIONS[mission]?.key;
+  if (k === 'solar' && panelsGot){ ctx.fillStyle = '#2d4f8a'; ctx.fillRect(-14, -7, 8, 14); ctx.strokeStyle = '#9cc3ff'; ctx.lineWidth = 1; ctx.strokeRect(-14, -7, 8, 14); }
+  if (k === 'school' && kidsOn) for (let i = 0; i < Math.min(kidsOn, 4); i++) circ(ctx, -11 - (i % 2)*5, -4 + (i >> 1)*8, 2.8, '#f2c230');
+  if (k === 'relief' && carrying){ ctx.fillStyle = '#a77a48'; ctx.strokeStyle = '#5d3d1e'; ctx.lineWidth = 1; for (let i = 0; i < carrying; i++){ ctx.fillRect(-17, -8 + i*5.5, 8, 4.5); ctx.strokeRect(-17, -8 + i*5.5, 8, 4.5); } }
+  if (k === 'emergency'){ circ(ctx, 4, 0, 3, (Math.floor(tAnim*6) % 2) ? '#e2553b' : '#3d6fb6'); }
+  circ(ctx, 0, 0, 5.5, '#f2c230'); circ(ctx, 2, 0, 2.5, '#d9a400');
+}
+function drawMower(){
+  ctx.fillStyle = 'rgba(0,0,0,.25)'; rr(ctx, 9, -9, 18, 20, 4); ctx.fill();
+  ctx.fillStyle = '#d23b2b'; rr(ctx, 7, -10, 18, 20, 4); ctx.fill();
+  circ(ctx, 16, 0, 6, '#9c2a1e'); circ(ctx, 16, 0, 2.5, '#333');
+  ctx.strokeStyle = '#333'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(8, -7); ctx.lineTo(-2, -6); ctx.moveTo(8, 7); ctx.lineTo(-2, 6); ctx.stroke();
+  ctx.fillStyle = '#2bb673'; ctx.beginPath(); ctx.ellipse(-7, 0, 6, 9, 0, 0, Math.PI*2); ctx.fill();
+  circ(ctx, -6, 0, 5, '#5a3b26'); circ(ctx, -5, 0, 5, '#f2c230');
+}
+function drawPlayer(){
+  ctx.save(); ctx.translate(P.x, P.y);
+  ctx.fillStyle = 'rgba(40,25,10,.3)'; ctx.beginPath(); ctx.ellipse(3, 4, 18, 10, P.ang, 0, Math.PI*2); ctx.fill();
+  ctx.rotate(P.ang);
+  if (P.mowing) drawMower(); else drawBike();
+  ctx.restore();
+}
+function drawPanel(p){
+  const bob = reduceMotion ? 0 : Math.sin(tAnim*3 + p.x)*2;
+  ctx.save(); ctx.translate(p.x, p.y - 4 + bob);
+  ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(-9, 8 - bob, 20, 4);
+  ctx.fillStyle = '#2d4f8a'; ctx.fillRect(-11, -8, 22, 16);
+  ctx.strokeStyle = '#9cc3ff'; ctx.lineWidth = 1;
+  for (let i = -11; i <= 11; i += 5.5){ ctx.beginPath(); ctx.moveTo(i, -8); ctx.lineTo(i, 8); ctx.stroke(); }
+  ctx.beginPath(); ctx.moveTo(-11, 0); ctx.lineTo(11, 0); ctx.stroke();
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.strokeRect(-11, -8, 22, 16);
+  ctx.restore();
+}
+function drawFlag(x, y, col, label, big){
+  ctx.save(); ctx.translate(x, y);
+  ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(0, 2, 6, 2.5, 0, 0, Math.PI*2); ctx.fill();
+  ctx.strokeStyle = '#3a3a3a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, 2); ctx.lineTo(0, -26); ctx.stroke();
+  const wave = reduceMotion ? 0 : Math.sin(tAnim*6 + x)*2;
+  ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(0, -26); ctx.lineTo(16, -21 + wave); ctx.lineTo(0, -15); ctx.closePath(); ctx.fill();
+  if (label){ ctx.fillStyle = '#fff'; ctx.font = '800 9px Manrope, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(label, 6, -20.5); }
+  if (big && !reduceMotion){ ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.globalAlpha = .7; ctx.beginPath(); ctx.arc(0, 0, 14 + (tAnim*18 % 12), 0, Math.PI*2); ctx.stroke(); }
+  ctx.restore();
+}
+
+function drawArrow(target, col){
+  const sx = (target.x - cam.x)*zoom, sy = (target.y - cam.y)*zoom, m = 46;
+  if (sx >= m && sy >= m && sx <= cw-m && sy <= ch-m) return;
+  const px = (P.x - cam.x)*zoom, py = (P.y - cam.y)*zoom;
+  const a = Math.atan2(sy - py, sx - px), tx = Math.cos(a), ty = Math.sin(a);
+  const k = Math.min((cw/2 - m)/Math.abs(tx || 1e-6), (ch/2 - m)/Math.abs(ty || 1e-6));
+  const ax = cw/2 + tx*k, ay = ch/2 + ty*k;
+  ctx.save(); ctx.translate(ax, ay);
+  circ(ctx, 0, 0, 22, 'rgba(29,35,48,.85)');
+  ctx.rotate(a); ctx.fillStyle = col;
+  ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(-8, -10); ctx.lineTo(-3, 0); ctx.lineTo(-8, 10); ctx.closePath(); ctx.fill();
+  ctx.restore();
+  const dist = Math.round(Math.hypot(target.x - P.x, target.y - P.y)/T*25);
+  ctx.font = '800 11px Manrope, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff';
+  ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 3;
+  ctx.strokeText(`${dist} m`, ax, ay + 36); ctx.fillText(`${dist} m`, ax, ay + 36);
+}
+
+function nearestOf(list){
+  let best = null, bd = 1e9;
+  for (const it of list){ const d = Math.hypot(it.x - P.x, it.y - P.y); if (d < bd){ bd = d; best = it; } }
+  return best;
+}
+function arrowTarget(){
+  const k = MISSIONS[mission]?.key;
+  if (k === 'spaza') return coinCount < PRICE ? [nearestOf(coins.filter(c => !c.got)), '#f2c230'] : [{x:spaza.cx*T, y:spaza.cy*T}, '#f08a24'];
+  if (k === 'farm') return inPlot() ? [null] : [{x:(farm.x+.5)*T, y:(farm.gy+.5)*T}, '#2bb673'];
+  if (k === 'solar') return panelsGot < 4 ? [nearestOf(panels.filter(p => !p.got)), '#6fa0ff'] : [hc(solarHouse), '#f08a24'];
+  if (k === 'clinic'){ const left = clinicHomes.filter(c => !c.visited).map(c => hc(c.house)); return left.length ? [nearestOf(left), '#e2553b'] : [{x:clinic.cx*T, y:clinic.cy*T}, '#2bb673']; }
+  if (k === 'field') return [flags[flagNext], '#f2c230'];
+  if (k === 'taxi') return stopNext < stops.length ? [stops[stopNext], '#6fa0ff'] : [lmPos(LMK['Taxi Rank']), '#f08a24'];
+  if (k === 'school'){ const left = kids.filter(c => !c.got).map(c => hc(c.house)); return left.length ? [nearestOf(left), '#f2c230'] : [lmPos(LMK['Crèche']), '#f08a24']; }
+  if (k === 'water') return [nearestOf(leaks.filter(l => !l.found).map(l => ({x:l.zx, y:l.zy}))), '#6fa0ff'];
+  if (k === 'census') return [nearestOf(censusTiles.filter(t => !t.done)), '#b98cf0'];
+  if (k === 'relief'){ if (carrying === 0) return [lmPos(LMK['Church']), '#f08a24']; return [nearestOf(reliefHomes.filter(h => !h.done).map(h => hc(h.house))), '#b98cf0']; }
+  if (k === 'emergency'){ const tv = lmPos(LMK['Tavern']); return near(tv, T*6) ? [null] : [tv, '#e2553b']; }
+  if (k === 'finale') return [nearestOf(tour.filter(t => !t.got)), '#f2c230'];
+  return [null];
+}
+
+function dashedCircle(x, y, r, stroke, fill){
+  ctx.save();
+  if (fill){ ctx.fillStyle = fill; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI*2); ctx.fill(); }
+  ctx.strokeStyle = stroke; ctx.lineWidth = 2.5; ctx.setLineDash([9,6]);
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI*2); ctx.stroke();
+  ctx.restore();
+}
+
+function render(){
+  ctx.setTransform(1,0,0,1,0,0);
+  ctx.fillStyle = '#2a2118'; ctx.fillRect(0, 0, cv.width, cv.height);
+  if (!worldCv) return;
+  const vw = cw/zoom, vh = ch/zoom;
+  cam.x = W*T <= vw ? (W*T - vw)/2 : Math.max(0, Math.min(W*T - vw, P.x - vw/2));
+  cam.y = H*T <= vh ? (H*T - vh)/2 : Math.max(0, Math.min(H*T - vh, P.y - vh/2));
+  const s = dpr*zoom;
+  ctx.setTransform(s, 0, 0, s, -cam.x*s, -cam.y*s);
+  ctx.drawImage(worldCv, 0, 0, W*T, H*T);
+  const k = MISSIONS[mission]?.key;
+
+  for (const gt of grassTiles){
+    const x = gt.x*T, y = gt.y*T;
+    if (gt.cut){
+      ctx.fillStyle = (gt.x + gt.y) % 2 ? '#a9c96a' : '#9dbf5e'; ctx.fillRect(x, y, T, T);
+      ctx.fillStyle = 'rgba(255,255,255,.08)'; for (let i = 0; i < T; i += 8) ctx.fillRect(x, y+i, T, 4);
+    } else {
+      ctx.fillStyle = '#5f8f32'; ctx.fillRect(x, y, T, T);
+      const sway = reduceMotion ? 0 : Math.sin(tAnim*2 + gt.x + gt.y)*1.5;
+      ctx.strokeStyle = '#3f6e22'; ctx.lineWidth = 1.6; ctx.beginPath();
+      for (const [bx, by, bh, lean] of gt.blades){ ctx.moveTo(x+bx, y+by); ctx.lineTo(x+bx+lean+sway, y+by-bh); }
+      ctx.stroke();
+      ctx.strokeStyle = '#86b84c'; ctx.lineWidth = 1.2; ctx.beginPath();
+      for (const [bx, by, bh, lean] of gt.blades){ ctx.moveTo(x+bx+2, y+by+3); ctx.lineTo(x+bx+2+lean*.6+sway, y+by+3-bh*.7); }
+      ctx.stroke();
+    }
+  }
+  const gx = farm.x*T, gyp = farm.gy*T;
+  if (!farm.gateOpen){ for (let i = 0; i < 4; i++){ ctx.fillStyle = i % 2 ? '#fff' : '#d23b2b'; ctx.fillRect(gx+T/2-3, gyp+i*T/4, 6, T/4); } }
+  else { ctx.fillStyle = '#d23b2b'; ctx.fillRect(gx+T/2-3, gyp-2, 6, 8); }
+
+  // census streets sit under everything else
+  if (k === 'census') for (const t of censusTiles){
+    if (t.done){ ctx.fillStyle = 'rgba(43,182,115,.2)'; ctx.fillRect(t.tx*T, t.ty*T, T, T); }
+    else { const pr = reduceMotion ? 0 : Math.sin(tAnim*4 + t.tx + t.ty)*.8; circ(ctx, t.x, t.y, 5 + pr, '#8e5bd0'); circ(ctx, t.x, t.y, 2, '#fff'); }
+  }
+  // water search zones, puddles near the leak
+  if (k === 'water') for (const l of leaks){
+    if (l.found){ drawFlag(l.x, l.y, '#2bb673', '✓', false); continue; }
+    dashedCircle(l.zx, l.zy, 3.2*T, 'rgba(61,111,182,.85)', 'rgba(61,111,182,.08)');
+    const d = Math.hypot(P.x - l.x, P.y - l.y), q = Math.max(0, 1 - d/(4.5*T));
+    if (q > 0){
+      ctx.save(); ctx.globalAlpha = .25 + q*.6; ctx.fillStyle = '#5a8fd6';
+      const r = 6 + q*16, wob = reduceMotion ? 0 : Math.sin(tAnim*3)*1.5;
+      ctx.beginPath(); ctx.ellipse(l.x, l.y, r + wob, r*.65, 0, 0, Math.PI*2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(l.x + r*.7, l.y + r*.4, r*.45, r*.3, 0, 0, Math.PI*2); ctx.fill();
+      ctx.restore();
+    }
+  }
+  if (k === 'emergency') dashedCircle(LMK['Tavern'].cx*T, LMK['Tavern'].cy*T, 7*T, 'rgba(226,85,59,.7)', null);
+
+  for (const c of coins) if (!c.got){
+    const sx = reduceMotion ? 1 : Math.max(.15, Math.abs(Math.cos(tAnim*3 + c.ph)));
+    const bob = reduceMotion ? 0 : Math.sin(tAnim*4 + c.ph)*2;
+    ctx.fillStyle = 'rgba(60,35,10,.25)'; ctx.beginPath(); ctx.ellipse(c.x, c.y+9, 7, 2.5, 0, 0, Math.PI*2); ctx.fill();
+    ctx.save(); ctx.translate(c.x, c.y - 3 + bob); ctx.scale(sx, 1);
+    circ(ctx, 0, 0, 9, '#c99a12'); circ(ctx, 0, 0, 7, '#f2c230');
+    ctx.fillStyle = '#c99a12'; ctx.font = '800 9px Manrope, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('R', 0, .5);
+    ctx.restore();
+  }
+  if (k === 'solar') for (const p of panels) if (!p.got) drawPanel(p);
+  if (k === 'clinic') for (const c of clinicHomes){ const p = hc(c.house); drawFlag(p.x+10, p.y-6, c.visited ? '#2bb673' : '#e2553b', c.visited ? '✓' : '', !c.visited); }
+  if (k === 'field') flags.forEach((f, i) => drawFlag(f.x, f.y, f.got ? '#2bb673' : i === flagNext ? '#f2c230' : '#8a8a8a', String(i+1), i === flagNext));
+  if (k === 'taxi') stops.forEach((st, i) => drawFlag(st.x, st.y, st.got ? '#2bb673' : i === stopNext ? '#3d6fb6' : '#8a8a8a', String(i+1), i === stopNext));
+  if (k === 'school') for (const c of kids){ const p = hc(c.house); drawFlag(p.x+10, p.y-6, c.got ? '#2bb673' : '#e0b23a', c.got ? '✓' : '', !c.got); }
+  if (k === 'relief') for (const h of reliefHomes){ const p = hc(h.house); drawFlag(p.x+10, p.y-6, h.done ? '#2bb673' : '#8e5bd0', h.done ? '✓' : '', !h.done && carrying > 0); }
+  if (k === 'finale') for (const t of tour) if (!t.got) drawFlag(t.x + 14, t.y - 10, '#f2c230', '', true);
+
+  // verified overlays
+  for (let i = 0; i < Math.min(verifiedCount, NADDR); i++){
+    const key = MISSIONS[i].key;
+    if (key === 'farm'){
+      const x0 = (farm.x+1)*T, y0 = (farm.y+1)*T, w = 6*T;
+      ctx.strokeStyle = '#14794a'; ctx.lineWidth = 3; ctx.setLineDash([10,6]); ctx.strokeRect(x0, y0, w, w); ctx.setLineDash([]);
+      for (const [px, py] of [[x0,y0],[x0+w,y0],[x0+w,y0+w],[x0,y0+w]]) drawPin(px, py, '#2bb673', .8);
+    } else if (key === 'field'){
+      const x0 = soccer.x*T, y0 = soccer.y*T;
+      ctx.strokeStyle = '#14794a'; ctx.lineWidth = 3; ctx.setLineDash([8,5]); ctx.strokeRect(x0-T/2, y0-T/2, 3*T, 3*T); ctx.setLineDash([]);
+    } else { const p = missionPos(i); drawPin(p.x, p.y, '#2bb673', 1.05); }
+  }
+  if (k === 'solar' && verifiedCount < 3){ const p = hc(solarHouse); ctx.strokeStyle = 'rgba(240,138,36,.9)'; ctx.lineWidth = 3; ctx.setLineDash([6,4]); ctx.strokeRect(p.x - T/2 + 2, p.y - T/2 + 2, T-4, T-4); ctx.setLineDash([]); }
+
+  for (const p of particles){
+    ctx.globalAlpha = Math.max(0, p.life/p.max);
+    circ(ctx, p.x, p.y, p.dust ? p.r*(1.4 - p.life/p.max*.6) : p.r, p.col);
+  }
+  ctx.globalAlpha = 1;
+  drawPlayer();
+
+  // mission tags: done, current, locked
+  MISSIONS.forEach((M, i) => {
+    if (M.key === 'finale') return;
+    const done = i < verifiedCount, cur = i === mission && !allDone;
+    const kind = done ? 'done' : cur ? 'current' : 'locked';
+    let pos = missionPos(i), text;
+    if (M.key === 'emergency' && !done){ pos = lmPos(LMK['Tavern']); text = cur ? 'Tavern · patient nearby' : 'Tavern'; }
+    else text = done ? `${M.name} · ${addr[M.key].short}` : cur ? `${M.name} · no address` : M.name;
+    drawTag(pos.x, pos.tagY, text, kind);
+  });
+  const a = state === 'play' ? actionInfo() : null;
+  if (a && a.ready){
+    ctx.save(); ctx.font = '800 13px Manrope, sans-serif'; ctx.textAlign = 'center';
+    ctx.fillStyle = '#fff'; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 3;
+    const ty = P.y - 26 + (reduceMotion ? 0 : Math.sin(tAnim*5)*2);
+    const msg = `Press Space to ${a.label.split(' ')[0].toLowerCase()}`;
+    ctx.strokeText(msg, P.x, ty); ctx.fillText(msg, P.x, ty);
+    ctx.restore();
+  }
+
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (state === 'play'){ const [t, col] = arrowTarget(); if (t) drawArrow(t, col); }
+  if (joy){
+    ctx.strokeStyle = 'rgba(255,255,255,.6)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(joy.ox, joy.oy, 50, 0, Math.PI*2); ctx.stroke();
+    circ(ctx, joy.ox + joy.vx*50, joy.oy + joy.vy*50, 20, 'rgba(255,255,255,.45)');
+  }
+  renderMini();
+}
+
+function renderMini(){
+  const w = mm.width, h = mm.height, sx = w/(W*T), sy = h/(H*T);
+  mctx.setTransform(1,0,0,1,0,0);
+  mctx.imageSmoothingEnabled = false;
+  mctx.drawImage(miniCv, 0, 0, w, h);
+  for (const gt of grassTiles){ mctx.fillStyle = gt.cut ? '#a9c96a' : '#5f8f32'; mctx.fillRect(gt.x*T*sx, gt.y*T*sy, T*sx+.5, T*sy+.5); }
+  const k = MISSIONS[mission]?.key;
+  for (const c of coins) if (!c.got) circ(mctx, c.x*sx, c.y*sy, 1.6*dpr, '#f2c230');
+  if (k === 'solar') for (const p of panels) if (!p.got){ mctx.fillStyle = '#3d6fff'; mctx.fillRect(p.x*sx - 2.5*dpr, p.y*sy - 2.5*dpr, 5*dpr, 5*dpr); }
+  if (k === 'clinic') for (const c of clinicHomes){ const p = hc(c.house); circ(mctx, p.x*sx, p.y*sy, 2.4*dpr, c.visited ? '#2bb673' : '#e2553b'); }
+  if (k === 'field'){ const f = flags[flagNext]; if (f) circ(mctx, f.x*sx, f.y*sy, 2.6*dpr, '#f2c230'); }
+  if (k === 'taxi'){ const st = stops[stopNext]; if (st) circ(mctx, st.x*sx, st.y*sy, 2.8*dpr, '#3d6fff'); }
+  if (k === 'school') for (const c of kids) if (!c.got){ const p = hc(c.house); circ(mctx, p.x*sx, p.y*sy, 2.4*dpr, '#f2c230'); }
+  if (k === 'water') for (const l of leaks) if (!l.found){ mctx.strokeStyle = '#3d6fff'; mctx.lineWidth = 1.2*dpr; mctx.beginPath(); mctx.arc(l.zx*sx, l.zy*sy, 3.2*T*sx, 0, Math.PI*2); mctx.stroke(); }
+  if (k === 'census') for (const t of censusTiles) if (!t.done) circ(mctx, t.x*sx, t.y*sy, 1.3*dpr, '#8e5bd0');
+  if (k === 'relief') for (const r of reliefHomes) if (!r.done){ const p = hc(r.house); circ(mctx, p.x*sx, p.y*sy, 2.4*dpr, '#8e5bd0'); }
+  if (k === 'emergency'){ const L = LMK['Tavern']; mctx.strokeStyle = '#e2553b'; mctx.lineWidth = 1.2*dpr; mctx.beginPath(); mctx.arc(L.cx*T*sx, L.cy*T*sy, 7*T*sx, 0, Math.PI*2); mctx.stroke(); }
+  if (k === 'finale') for (const t of tour) if (!t.got) circ(mctx, t.x*sx, t.y*sy, 2.6*dpr, '#f2c230');
+  MISSIONS.forEach((M, i) => {
+    if (M.key === 'finale') return;
+    const done = i < verifiedCount, cur = i === mission && !allDone;
+    let p = missionPos(i);
+    if (M.key === 'emergency' && !done) p = lmPos(LMK['Tavern']);
+    const col = done ? '#2bb673' : cur ? '#f08a24' : null;
+    if (col){ circ(mctx, p.x*sx, p.y*sy, 3.6*dpr, '#fff'); circ(mctx, p.x*sx, p.y*sy, 2.6*dpr, col); }
+  });
+  mctx.strokeStyle = 'rgba(255,255,255,.7)'; mctx.lineWidth = 1*dpr;
+  mctx.strokeRect(cam.x*sx, cam.y*sy, cw/zoom*sx, ch/zoom*sy);
+  circ(mctx, P.x*sx, P.y*sy, 3.2*dpr, '#fff'); circ(mctx, P.x*sx, P.y*sy, 2.2*dpr, '#e2553b');
+}
+
+let last = performance.now();
+function frame(now){
+  const dt = Math.min(0.05, (now - last)/1000); last = now;
+  if (worldCv) update(dt);
+  render();
+  requestAnimationFrame(frame);
+}
+
+resize();
+const boot = () => { if (!worldCv){ resetGame(Date.now() >>> 0); resize(); } };
+(document.fonts && document.fonts.load ? Promise.race([document.fonts.load('700 12px Manrope'), new Promise(r => setTimeout(r, 1200))]) : Promise.resolve()).then(boot, boot);
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
