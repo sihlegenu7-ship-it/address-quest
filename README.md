@@ -11,9 +11,11 @@ A top-down browser game about putting unmapped places on the map. Ride a bike ar
 | Control | Keyboard | Phone |
 |---|---|---|
 | Ride | Arrow keys or WASD | Drag anywhere on the map |
-| Mission action (buy, install) | Space | Tap the action button |
+| Mission action (buy, install) | Space | Happens automatically when you arrive |
+| Mission instructions | Click the mission bar | Tap the mission bar |
+| Skip a clip | Space, Enter or Esc | Tap the clip |
 
-Follow the arrow at the edge of the screen and use the minimap. Finish a mission under its target time to earn up to 3 stars. You can also set an overall timer on the start screen.
+Follow the arrow at the edge of the screen and use the minimap. The mission bar at the bottom stays small so it never covers your rider. It shows the full instructions for a few seconds when a mission starts, and you can tap it to read them again. Finish a mission under its target time to earn up to 3 stars. You can also set an overall timer on the start screen.
 
 ## Missions
 
@@ -30,13 +32,20 @@ Follow the arrow at the edge of the screen and use the minimap. Finish a mission
 11. **Emergency call**: find a patient's home from a caller's description, against the clock. At the end, your search time is compared with a direct route.
 12. **Verified tour**: revisit every place you mapped.
 
+## Mission clips
+
+When you finish a mission, a short animated clip (about 10 seconds) shows the activity being completed, then a pin drops on the place and its verified address card opens. For example, the shopkeeper hands over a loaf of bread, solar panels go up and the lights come on, the ball hits the back of the net, a worker fixes the burst pipe, or the ambulance reaches the patient's door. The mission timer pauses while a clip plays, and you can skip any clip.
+
 ## How it's built
 
 - **One HTML file**: vanilla JavaScript and the Canvas 2D API, with no frameworks, libraries or build step.
 - **Procedural maps**: every game uses a new seeded town (roads, houses, landmarks and mission targets), generated with a seeded PRNG (mulberry32).
 - **Rendering**: the static world is pre-rendered to an off-screen canvas once, and only moving objects are redrawn each frame. The minimap and the off-screen direction arrows are drawn live.
+- **Mission clips**: each clip is drawn in code on a canvas, with easing curves and timed keyframes, so there are no video or image files to download.
 - **Pathfinding**: breadth-first search over the tile grid works out the "direct route" distance in the emergency mission.
-- **Accessibility**: it's playable by keyboard and touch, respects `prefers-reduced-motion`, and uses live regions for objective updates.
+- **Phone-friendly**: touch steering, automatic mission actions on touch screens, a compact mission bar, and a camera that keeps the rider clear of the interface.
+- **Accessibility**: it's playable by keyboard and touch, respects `prefers-reduced-motion` (clips are skipped), and uses live regions for objective updates.
+- **Link previews**: Open Graph tags give a picture card when the link is shared on WhatsApp, LinkedIn or Instagram.
 
 ## Run it locally
 
